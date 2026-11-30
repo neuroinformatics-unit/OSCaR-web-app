@@ -53,6 +53,12 @@ h3 {
   font-size: 1rem;
 }
 
+.logo-img {
+  width: 100%;
+  max-width: 400px;
+  height: auto;
+}
+
 .errorlist, .alert-block.alert-danger ul {
     list-style: none;
     margin: 0;

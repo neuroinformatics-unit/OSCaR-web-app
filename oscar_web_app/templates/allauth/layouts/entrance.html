@@ -10,13 +10,12 @@
   {% endblock head_title %}
 {% endblock title %}
 {% block body %}
-  <div class="d-flex flex-column min-vh-100 justify-content-center py-4 align-items-center">
-    <div class="col-md-8 border-top border-5 border-secondary">
+  <div class="d-flex flex-column min-vh-100 justify-content-center py-4 mx-4 align-items-center">
+    <div class="container border-top border-5 border-secondary p-0">
       <img src="{% static 'images/oscar-logo.svg' %}"
            alt="OSCaR logo"
-           height="200"
-           class="d-block mx-auto my-5" />
-      <div class="py-5 px-4 text-center bg-primary border border-5 border-secondary">
+           class="d-block mx-auto my-5 logo-img" />
+      <div class="py-5 text-center bg-primary border border-5 border-secondary">
         {% if messages %}
           {% for message in messages %}
             <div class="alert alert-dismissible {% if message.tags %}alert-{{ message.tags }}{% endif %}">
