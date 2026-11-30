@@ -13,6 +13,7 @@ from pytest_django.asserts import assertTemplateUsed
 from oscar_web_app.optimiser.colony_management import get_colony
 from oscar_web_app.optimiser.forms import GenotypeFormSet
 from oscar_web_app.optimiser.forms import LineForm
+from oscar_web_app.optimiser.forms import LineStatisticsForm
 from tests.helpers import convert_html_to_df
 from tests.helpers import create_formset_data
 
@@ -80,6 +81,7 @@ def test_select_line_post_empty_id(logged_in_client):
 
     response = logged_in_client.post(reverse("optimiser:select_line"), {"line": ""})
 
+    assert response.status_code == HTTPStatus.OK
     assertTemplateUsed(
         response=response,
         template_name="optimiser/breeding_plan/genotype_formset_placeholder.html",
@@ -114,7 +116,7 @@ def test_select_genotypes_get(logged_in_client, line_id, mutations):
     )
 
     assertTemplateUsed(
-        response=response, template_name="optimiser/breeding_plan/breeding_plan.html"
+        response=response, template_name="optimiser/breeding_plan/genotype_section.html"
     )
 
 
@@ -131,6 +133,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
         (message.level_tag, str(message)) for message in response.context["messages"]
     ]
 
+    assert response.status_code == HTTPStatus.OK
     assertTemplateUsed(
         response=response, template_name="optimiser/breeding_plan/genotype_section.html"
     )
@@ -286,13 +289,87 @@ def test_select_genotypes_post(
         template_name="optimiser/breeding_plan/optimisation_result.html",
     )
 
+    # Values should match those from the optimisation calculation
+    line_stats = get_colony().get_line_stats(line_name)
+    breeding_schemes, surplus = calculate_optimal_scheme(
+        required_n_per_genotype, line_stats=line_stats, default_litter_size=6
+    )
+
+    # optimisation result context
+    context = response.context
+    assert context["total_n"] == round(surplus.total_n, 2)
+    assert context["total_surplus"] == math.ceil(surplus.total_n_surplus)
+    assert context["required_n"] == int(surplus.total_n - surplus.total_n_surplus)
+
+    pd.testing.assert_frame_equal(
+        convert_html_to_df(context["scheme_table"]),
+        pd.DataFrame(
+            breeding_schemes.items(), columns=("Scheme", "N matings"), dtype=str
+        ),
+    )
+    pd.testing.assert_frame_equal(
+        convert_html_to_df(context["surplus_genotype_table"]),
+        surplus.create_genotype_df(
+            decimal_places=2, round_up_total_surplus=True
+        ).astype(str),
+    )
+
+
+def test_line_stats_get(logged_in_client):
+    """Test line statistics form is shown on GET."""
+
+    response = logged_in_client.get(reverse("optimiser:line_stats"))
+
+    assert response.status_code == HTTPStatus.OK
+    assert isinstance(response.context["form"], LineStatisticsForm)
+    assertTemplateUsed(
+        response=response, template_name="optimiser/line_stats/line_stats.html"
+    )
+
+
+@pytest.mark.parametrize(
+    ("line_name", "form_data"),
+    [
+        pytest.param(
+            "Line-A",
+            {"line": "Line-A", "start_date": "", "end_date": ""},
+            id="1 mutation (no time restraint)",
+        ),
+        pytest.param(
+            "Line-AB",
+            {"line": "Line-AB", "start_date": "", "end_date": ""},
+            id="2 mutations (no time restraint)",
+        ),
+        pytest.param(
+            "Line-ABC",
+            {"line": "Line-ABC", "start_date": "", "end_date": ""},
+            id="3 mutations (no time restraint)",
+        ),
+    ],
+)
+def test_line_stats_post(logged_in_client, line_name, form_data):
+    """
+    Test submission of line statistics form renders results page with
+    correct context values.
+    """
+
+    # Form params that are the same for all cases
+    response = logged_in_client.post(
+        reverse("optimiser:line_stats"),
+        form_data,
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response,
+        template_name="optimiser/line_stats/result.html",
+    )
+
     # Values should match those in the given line stats
     line_stats = get_colony().get_line_stats(line_name)
     context = response.context
 
     # Line stats context
-    assert context["line_name"] == line_stats.line_name
-    assert context["mutations"] == line_stats.mutations
     assert context["stats_total_n"] == line_stats.total_n_offspring
     assert context["stats_genotyped_n"] == line_stats.total_n_genotyped_offspring
     assert context["stats_sexed_n"] == line_stats.total_n_sexed_offspring
@@ -315,27 +392,4 @@ def test_select_genotypes_post(
     pd.testing.assert_frame_equal(
         convert_html_to_df(context["stats_scheme_proportion_table"]),
         line_stats.create_scheme_proportion_df(decimal_places=2).astype(str),
-    )
-
-    # Values should match those from the optimisation calculation
-    breeding_schemes, surplus = calculate_optimal_scheme(
-        required_n_per_genotype, line_stats=line_stats, default_litter_size=6
-    )
-
-    # optimisation result context
-    assert context["total_n"] == round(surplus.total_n, 2)
-    assert context["total_surplus"] == math.ceil(surplus.total_n_surplus)
-    assert context["required_n"] == int(surplus.total_n - surplus.total_n_surplus)
-
-    pd.testing.assert_frame_equal(
-        convert_html_to_df(context["scheme_table"]),
-        pd.DataFrame(
-            breeding_schemes.items(), columns=("Scheme", "N matings"), dtype=str
-        ),
-    )
-    pd.testing.assert_frame_equal(
-        convert_html_to_df(context["surplus_genotype_table"]),
-        surplus.create_genotype_df(
-            decimal_places=2, round_up_total_surplus=True
-        ).astype(str),
     )
