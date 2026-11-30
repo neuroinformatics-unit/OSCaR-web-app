@@ -3,19 +3,16 @@ from http import HTTPStatus
 
 import pandas as pd
 import pytest
-from django.http import Http404
 from django.urls import reverse
 from oscar_colony.breeding_scheme import Genotype
 from oscar_colony.optimise.optimal_scheme_calculator import calculate_optimal_scheme
 from oscar_colony.optimise.surplus_summary import SexSplit
-from pytest_django.asserts import assertRaisesMessage
 from pytest_django.asserts import assertRedirects
 from pytest_django.asserts import assertTemplateUsed
 
 from oscar_web_app.optimiser.colony_management import get_colony
 from oscar_web_app.optimiser.forms import GenotypeFormSet
 from oscar_web_app.optimiser.forms import LineForm
-from oscar_web_app.optimiser.views import select_genotypes
 from tests.helpers import convert_html_to_df
 from tests.helpers import create_formset_data
 
@@ -32,7 +29,13 @@ def logged_in_client(client, django_user_model):
 
 @pytest.mark.parametrize(
     "path",
-    [reverse("optimiser:select_line"), reverse("optimiser:select_genotypes", args=[1])],
+    [
+        reverse("optimiser:select_line"),
+        reverse("optimiser:select_genotypes", args=[1]),
+        reverse("optimiser:line_stats"),
+        reverse("optimiser:validation"),
+        reverse("optimiser:rules"),
+    ],
 )
 @pytest.mark.django_db
 def test_access_page_not_logged_in(client, path):
@@ -50,7 +53,9 @@ def test_select_line_get(logged_in_client):
     response = logged_in_client.get(reverse("optimiser:select_line"))
     assert response.status_code == HTTPStatus.OK
     assert isinstance(response.context["form"], LineForm)
-    assertTemplateUsed(response=response, template_name="optimiser/select_line.html")
+    assertTemplateUsed(
+        response=response, template_name="optimiser/breeding_plan/breeding_plan.html"
+    )
 
 
 @pytest.mark.parametrize(
@@ -68,6 +73,18 @@ def test_select_line_post(logged_in_client, line_id, line_name):
 
     assert logged_in_client.session[str(line_id)] == line_name
     assertRedirects(response, reverse("optimiser:select_genotypes", args=[line_id]))
+
+
+def test_select_line_post_empty_id(logged_in_client):
+    """Selecting the empty line, ---, should render the placeholder template."""
+
+    response = logged_in_client.post(reverse("optimiser:select_line"), {"line": ""})
+
+    assertTemplateUsed(
+        response=response,
+        template_name="optimiser/breeding_plan/genotype_formset_placeholder.html",
+    )
+    assert "form" not in response.context
 
 
 @pytest.mark.parametrize(
@@ -97,11 +114,11 @@ def test_select_genotypes_get(logged_in_client, line_id, mutations):
     )
 
     assertTemplateUsed(
-        response=response, template_name="optimiser/select_genotypes.html"
+        response=response, template_name="optimiser/breeding_plan/breeding_plan.html"
     )
 
 
-def test_select_line_with_no_mutations(rf, mocker):
+def test_select_line_with_no_mutations(logged_in_client, mocker):
     """Test that the absence of mutations triggers a 404 response."""
 
     mocker.patch(
@@ -109,10 +126,16 @@ def test_select_line_with_no_mutations(rf, mocker):
         return_value=[],
     )
 
-    request = rf.get(reverse("optimiser:select_genotypes", args=[1]))
+    response = logged_in_client.get(reverse("optimiser:select_genotypes", args=[1]))
+    messages = [
+        (message.level_tag, str(message)) for message in response.context["messages"]
+    ]
 
-    with assertRaisesMessage(Http404, "No mutations found for chosen line"):
-        select_genotypes(request, line_id=1)
+    assertTemplateUsed(
+        response=response, template_name="optimiser/breeding_plan/genotype_section.html"
+    )
+    assert "formset" not in response.context
+    assert messages == [("error", "No mutations found for chosen line")]
 
 
 @pytest.mark.parametrize(
