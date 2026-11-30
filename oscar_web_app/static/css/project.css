@@ -41,6 +41,18 @@
     display: none;
 }
 
+h1 {
+  font-size: 1.5rem;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+h3 {
+  font-size: 1rem;
+}
+
 .errorlist, .alert-block.alert-danger ul {
     list-style: none;
     margin: 0;

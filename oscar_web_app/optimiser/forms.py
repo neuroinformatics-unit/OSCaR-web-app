@@ -125,7 +125,7 @@ class LineStatisticsForm(forms.Form):
                     Submit("submit", "Calculate", css_class="btn btn-primary mb-3"),
                     css_class="col-auto",
                 ),
-                css_class="justify-content-center align-items-end mt-5",
+                css_class="justify-content-center align-items-end",
             )
         )
 

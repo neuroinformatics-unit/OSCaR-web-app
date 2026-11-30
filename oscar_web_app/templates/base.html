@@ -54,23 +54,10 @@
   <body class="{% block bodyclass %}{% endblock bodyclass %}">
     {% block body %}
       <div class="container-fluid">
-        <div class="row navbar bg-primary d-xl-none">
-          <div class="container-fluid">
-            <button class="navbar-toggler"
-                    type="button"
-                    data-bs-toggle="offcanvas"
-                    data-bs-target="#sidebar"
-                    aria-controls="sidebar"
-                    aria-label="Toggle navigation">
-              <span class="navbar-toggler-icon"></span>
-            </button>
-          </div>
-        </div>
         <div class="row">
-          <div class="offcanvas-xl offcanvas-start bg-primary col-auto align-self-start sticky-xl-top vh-100 px-5"
+          <div class="offcanvas-xl offcanvas-start bg-primary col-auto align-self-start sticky-xl-top vh-100 px-5 border-end border-light"
                tabindex="-1"
                id="sidebar"
-               ,
                aria-label="Sidebar">
             <div class="offcanvas-header">
               <img src="{% static 'images/oscar-logo.svg' %}"
@@ -113,7 +100,22 @@
               </ul>
             </nav>
           </div>
-          <div class="col mx-2">
+          <div class="col p-0">
+            <header class="d-flex align-items-center navbar bg-primary position-relative">
+              <button class="navbar-toggler d-xl-none ms-3 position-absolute"
+                      type="button"
+                      data-bs-toggle="offcanvas"
+                      data-bs-target="#sidebar"
+                      aria-controls="sidebar"
+                      aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+              </button>
+              <h1 class="text-center w-100 m-0 col">
+                {% block header-title %}
+                  OSCaR
+                {% endblock header-title %}
+              </h1>
+            </header>
             {% include "messages.html" %}
             {% block main %}
               {% block content %}

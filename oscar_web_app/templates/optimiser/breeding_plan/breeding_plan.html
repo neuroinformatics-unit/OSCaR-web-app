@@ -2,13 +2,14 @@
 
 {% load crispy_forms_tags %}
 
-{% block title %}Select line{% endblock title %}
+{% block title %}Breeding Plan{% endblock title %}
+{% block header-title %}Breeding Plan{% endblock header-title %}
 {% block content %}
   <div class="container-fluid my-4">
     <div class="row">
       <div class="col-lg-4 border-lg-right">{% crispy form %}</div>
       <div class="col position-relative panel-with-spinner">
-        <h1 class="fs-5">Experimental cohort</h1>
+        <h2>Experimental cohort</h2>
         <div id="genotype-form-container" class="mx-2">
           {% include "optimiser/breeding_plan/genotype_formset_placeholder.html" %}
         </div>
