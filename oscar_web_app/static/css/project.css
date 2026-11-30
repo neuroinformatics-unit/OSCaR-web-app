@@ -16,6 +16,8 @@
     --bs-btn-active-border-color: #489339;
     --bs-btn-color: #000000;
     --bs-btn-hover-color: #000000;
+    --bs-btn-disabled-bg: #6c757d;
+    --bs-btn-disabled-border-color: #6c757d;
 }
 
 .btn-secondary {

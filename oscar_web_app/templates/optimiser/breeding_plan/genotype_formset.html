@@ -5,7 +5,8 @@
         method="post"
         hx-post="{{ request.path }}"
         hx-target="#results-container"
-        hx-indicator="#results-spinner">
+        hx-indicator="#results-spinner"
+        hx-disabled-elt=".btn, .form-select, .form-control">
     {% csrf_token %}
     {{ formset.management_form }}
     {% comment %} Display any formset errors {% endcomment %}

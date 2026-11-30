@@ -61,6 +61,7 @@ class LineForm(forms.Form):
                 "hx-post": reverse("optimiser:select_line"),
                 "hx-target": "#genotype-form-container",
                 "hx-indicator": "#genotypes-spinner",
+                "hx-disabled-elt": ".btn, .form-select, .form-control",
             }
         )
         self.helper = FormHelper()
@@ -115,6 +116,7 @@ class LineStatisticsForm(forms.Form):
             "hx-post": reverse("optimiser:line_stats"),
             "hx-target": "#line-stats-results-container",
             "hx-indicator": "#line-stats-results-spinner",
+            "hx-disabled-elt": ".btn, .form-select, .form-control",
         }
         self.helper.layout = Layout(
             Row(
