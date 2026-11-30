@@ -56,6 +56,16 @@
   background-color: rgba(255, 255, 255, 0.15);
 }
 
+.border-lg-right {
+  border-right: 0;
+}
+
+@media (min-width: 992px) {
+  .border-lg-right {
+    border-right: 1px solid var(--bs-secondary);
+  }
+}
+
 .genotype-form .form-label {
   text-wrap: nowrap;
 }
