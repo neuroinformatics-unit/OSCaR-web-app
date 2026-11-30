@@ -35,7 +35,7 @@ def select_line(request: HttpRequest) -> HttpResponse:
             if line_id == "":
                 return render(
                     request,
-                    "optimiser/breeding_plan/genotype_section.html",
+                    "optimiser/breeding_plan/genotype_formset_placeholder.html",
                     {},
                 )
 

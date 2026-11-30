@@ -187,12 +187,10 @@ class GenotypeForm(forms.Form):
         self.helper.layout = Layout(
             Row(
                 *(Column(name) for name in self.mutation_names),
-                Column("count_type", css_class="col-xl-2 col-md-3"),
-                Column("count_any_sex", css_class="col-xl-2 col-md-4 count-any-sex"),
-                Column("count_males", css_class="col-xl-1 col-md-2 count-specific-sex"),
-                Column(
-                    "count_females", css_class="col-xl-1 col-md-2 count-specific-sex"
-                ),
+                Column("count_type", css_class="col-auto"),
+                Column("count_any_sex", css_class="col-md-4 count-any-sex"),
+                Column("count_males", css_class="col-md-2 count-specific-sex"),
+                Column("count_females", css_class="col-md-2 count-specific-sex"),
                 Column(
                     StrictButton(
                         "X",
@@ -202,7 +200,7 @@ class GenotypeForm(forms.Form):
                     css_class="col-md-1 mb-3 d-flex align-items-end",
                 ),
                 Column("DELETE", css_class="d-none"),  # Hide django's deletion checkbox
-                css_class="genotype-form bg-light rounded-4 p-1 my-2",
+                css_class="genotype-form bg-light p-1 my-2",
             )
         )
 
