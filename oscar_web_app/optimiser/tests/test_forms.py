@@ -35,6 +35,10 @@ def test_line_form():
             {"line": "Line-A", "start_date": "", "end_date": "2000-08-20"},
             id="Only end date limit",
         ),
+        pytest.param(
+            {"line": "Line-A", "start_date": "1999-09-10", "end_date": "2000-08-20"},
+            id="Start and end date limit",
+        ),
     ],
 )
 def test_valid_line_stats_forms(mocker, form_data):
