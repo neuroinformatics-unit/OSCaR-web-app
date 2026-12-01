@@ -3,7 +3,6 @@ from datetime import date
 
 import pandas as pd
 import pytest
-from django.http import Http404
 from oscar_colony.historical_stats import LineStatistics
 
 from oscar_web_app.optimiser.colony_management import ColonyDev
@@ -38,7 +37,7 @@ def test_get_invalid_colony(settings):
 
 def test_optimise_invalid_scheme():
     """
-    Test failed optimisations raise a 404 exception with an
+    Test failed optimisations raise a ProcessingError with an
     appropriate message.
     """
 
@@ -231,7 +230,7 @@ def test_line_stats(pyrat_csv_name, line_name, mocker):
 
 @pytest.mark.usefixtures("colony_software_pyrat")
 def test_line_stats_all_filtered(mocker):
-    """Test that 404 is raised when no rows remain after standardisation"""
+    """Test that ProcessingError is raised when no rows remain after standardisation"""
 
     animal_data = pd.read_csv(pooch_data_path("pyrat-data-all-forbidden.csv"))
     mocker.patch(
@@ -240,5 +239,5 @@ def test_line_stats_all_filtered(mocker):
     )
 
     error_msg = "No animals remain for chosen line after standardisation"
-    with pytest.raises(Http404, match=error_msg):
+    with pytest.raises(ProcessingError, match=error_msg):
         get_colony().get_line_stats("Line-AB")

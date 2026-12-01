@@ -121,7 +121,7 @@ def test_select_genotypes_get(logged_in_client, line_id, mutations):
 
 
 def test_select_line_with_no_mutations(logged_in_client, mocker):
-    """Test that the absence of mutations triggers a 404 response."""
+    """Test that the absence of mutations triggers an error message."""
 
     mocker.patch(
         "oscar_web_app.optimiser.colony_management.ColonyDev.get_line_mutations",
