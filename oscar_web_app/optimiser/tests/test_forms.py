@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 from pytest_django.asserts import assertFormError
 from pytest_django.asserts import assertFormSetError
@@ -5,6 +7,7 @@ from pytest_django.asserts import assertFormSetError
 from oscar_web_app.optimiser.forms import GenotypeForm
 from oscar_web_app.optimiser.forms import GenotypeFormSet
 from oscar_web_app.optimiser.forms import LineForm
+from oscar_web_app.optimiser.forms import LineStatisticsForm
 from tests.helpers import create_formset_data
 
 
@@ -15,6 +18,63 @@ def test_line_form():
     choices = dict(line_form.fields["line"].choices)  # type: ignore[attr-defined]
 
     assert choices == {"": "--------", 1: "Line-A", 2: "Line-AB", 3: "Line-ABC"}
+
+
+@pytest.mark.parametrize(
+    "form_data",
+    [
+        pytest.param(
+            {"line": "Line-A", "start_date": "", "end_date": ""},
+            id="No date limits",
+        ),
+        pytest.param(
+            {"line": "Line-A", "start_date": "2000-08-20", "end_date": ""},
+            id="Only start date limit",
+        ),
+        pytest.param(
+            {"line": "Line-A", "start_date": "", "end_date": "2000-08-20"},
+            id="Only end date limit",
+        ),
+    ],
+)
+def test_valid_line_stats_forms(mocker, form_data):
+    """
+    Test different form_data combinations pass validation, and populate
+    choices / date limits correctly.
+    """
+
+    mocked_today = date(2001, 5, 22)
+    mocker.patch(
+        "django.utils.timezone.localdate",
+        return_value=mocked_today,
+    )
+
+    line_stats_form = LineStatisticsForm(form_data)
+    line_choices = dict(line_stats_form.fields["line"].choices)  # type: ignore[attr-defined]
+
+    assert line_stats_form.is_valid()
+    assert line_choices == {
+        "": "--------",
+        "Line-A": "Line-A",
+        "Line-AB": "Line-AB",
+        "Line-ABC": "Line-ABC",
+    }
+    assert sorted(line_stats_form.fields.keys()) == ["end_date", "line", "start_date"]
+
+    # Check max date is set to expected date
+    for field in ["start_date", "end_date"]:
+        line_stats_form.fields[field].widget.attrs["max"] = mocked_today
+
+
+def test_invalid_line_stats_form():
+    """Check a form with end_date before start_date fails validation."""
+
+    form_data = {"line": "Line-A", "start_date": "2022-08-30", "end_date": "2000-10-20"}
+
+    form = LineStatisticsForm(form_data)
+    assertFormError(
+        form, field=None, errors=["End date cannot be before the start date."]
+    )
 
 
 @pytest.mark.parametrize(
