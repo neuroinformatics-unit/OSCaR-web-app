@@ -12,12 +12,13 @@ from oscar_colony.colony_management.pyrat.api import get_pyrat_line_mutations
 from oscar_colony.colony_management.pyrat.api import get_pyrat_line_name
 from oscar_colony.colony_management.pyrat.api import get_pyrat_lines
 from oscar_colony.colony_management.pyrat.standardise import standardise_pyrat_csv
-from oscar_colony.historical_stats import BreedingSchemeStatistics
 from oscar_colony.historical_stats import LineStatistics
 from oscar_colony.historical_stats import calculate_historical_stats_for_line
 from oscar_colony.optimise.optimal_scheme_calculator import SurplusSummary
 from oscar_colony.optimise.optimal_scheme_calculator import calculate_optimal_scheme
 from oscar_colony.optimise.surplus_summary import SexSplit
+
+from tests.pooch_test_data import pooch_data_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -86,6 +87,41 @@ class ColonyManagement(ABC):
         end_date: date | None = None,
     ) -> LineStatistics:
         """Get historical stats for the given line"""
+
+    def _calculate_line_stats(
+        self,
+        line_name: str,
+        animal_data: Iterable[pd.DataFrame],
+        start_date: date | None = None,
+        end_date: date | None = None,
+    ) -> LineStatistics:
+        """Standardise animal data and calculate line statistics."""
+
+        # Standardise all fetched data
+        standardised_dfs: list[pd.DataFrame] = []
+        for animal_df in animal_data:
+            if len(standardised_dfs) == 0 and animal_df.empty:
+                msg = "No animals found for chosen line"
+                if start_date and end_date:
+                    msg += (
+                        f" between {start_date.isoformat()} and {end_date.isoformat()}."
+                    )
+                elif start_date:
+                    msg += f" after {start_date.isoformat()}"
+                elif end_date:
+                    msg += f" before {end_date.isoformat()}"
+                raise ProcessingError(msg)
+
+            standard_df = standardise_pyrat_csv(animal_df)
+            standardised_dfs.append(standard_df)
+
+        merged_df = pd.concat(standardised_dfs)
+        if merged_df.empty:
+            msg = "No animals remain for chosen line after standardisation"
+            raise ProcessingError(msg)
+
+        # Calculate historical stats across all standardised data
+        return calculate_historical_stats_for_line(merged_df, line_name)
 
     def optimise_schemes(
         self, line_stats: LineStatistics, genotype_formset: BaseFormSet[GenotypeForm]
@@ -180,31 +216,7 @@ class ColonyPyRAT(ColonyManagement):
             birth_date_to=end_date,
         )
 
-        # Standardise all fetched data
-        standardised_dfs: list[pd.DataFrame] = []
-        for animal_df in animal_data:
-            if len(standardised_dfs) == 0 and animal_df.empty:
-                msg = "No animals found for chosen line"
-                if start_date and end_date:
-                    msg += (
-                        f" between {start_date.isoformat()} and {end_date.isoformat()}."
-                    )
-                elif start_date:
-                    msg += f" after {start_date.isoformat()}"
-                elif end_date:
-                    msg += f" before {end_date.isoformat()}"
-                raise ProcessingError(msg)
-
-            standard_df = standardise_pyrat_csv(animal_df)
-            standardised_dfs.append(standard_df)
-
-        merged_df = pd.concat(standardised_dfs)
-        if merged_df.empty:
-            msg = "No animals remain for chosen line after standardisation"
-            raise ProcessingError(msg)
-
-        # Calculate historical stats across all standardised data
-        return calculate_historical_stats_for_line(merged_df, line_name)
+        return self._calculate_line_stats(line_name, animal_data, start_date, end_date)
 
 
 class ColonyDev(ColonyManagement):
@@ -212,345 +224,41 @@ class ColonyDev(ColonyManagement):
     For development, this class returns fake colony data.
     """
 
-    _line_id_to_stats = {
-        1: LineStatistics(
-            line_name="Line-A",
-            mutations=["Mut-A"],
-            n_mutations=1,
-            total_n_offspring=18,
-            total_n_genotyped_offspring=18,
-            total_n_sexed_offspring=18,
-            total_n_offspring_per_genotype={
-                (Genotype.WT,): 6,
-                (Genotype.HET,): 10,
-                (Genotype.HOM,): 2,
-            },
-            total_n_successful_matings=9,
-            average_litter_size=2,
-            proportion_male=0.6111,
-            stats_per_breeding_scheme={
-                BreedingScheme("wt", "het"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=3,
-                    average_litter_size=2.666,
-                    proportion_male=0.625,
-                    average_n_litters_per_pair=1.5,
-                    total_n_offspring=8,
-                    total_n_genotyped_offspring=8,
-                    total_n_sexed_offspring=8,
-                    n_offspring_per_genotype={
-                        (Genotype.WT,): 4,
-                        (Genotype.HET,): 4,
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.WT,): 0.5,
-                        (Genotype.HET,): 0.5,
-                    },
-                ),
-                BreedingScheme("wt", "hom"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=2,
-                    average_litter_size=2,
-                    proportion_male=0.5,
-                    average_n_litters_per_pair=1.0,
-                    total_n_offspring=4,
-                    total_n_genotyped_offspring=4,
-                    total_n_sexed_offspring=4,
-                    n_offspring_per_genotype={(Genotype.HET,): 4},
-                    proportion_offspring_per_genotype={(Genotype.HET,): 1.0},
-                ),
-                BreedingScheme("het", "het"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=2,
-                    average_litter_size=2,
-                    proportion_male=0.75,
-                    average_n_litters_per_pair=1.0,
-                    total_n_offspring=4,
-                    total_n_genotyped_offspring=4,
-                    total_n_sexed_offspring=4,
-                    n_offspring_per_genotype={
-                        (Genotype.WT,): 2,
-                        (Genotype.HET,): 1,
-                        (Genotype.HOM,): 1,
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.WT,): 0.5,
-                        (Genotype.HET,): 0.25,
-                        (Genotype.HOM,): 0.25,
-                    },
-                ),
-                BreedingScheme("het", "hom"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=2,
-                    average_litter_size=1.0,
-                    proportion_male=0.5,
-                    average_n_litters_per_pair=1.0,
-                    total_n_offspring=2,
-                    total_n_genotyped_offspring=2,
-                    total_n_sexed_offspring=2,
-                    n_offspring_per_genotype={
-                        (Genotype.HET,): 1,
-                        (Genotype.HOM,): 1,
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.HET,): 0.5,
-                        (Genotype.HOM,): 0.5,
-                    },
-                ),
-            },
-        ),
-        2: LineStatistics(
-            line_name="Line-AB",
-            mutations=["Mut-A", "Mut-B"],
-            n_mutations=2,
-            total_n_offspring=20,
-            total_n_genotyped_offspring=20,
-            total_n_sexed_offspring=20,
-            total_n_offspring_per_genotype={
-                (Genotype.HOM, Genotype.HOM): 2,
-                (Genotype.HET, Genotype.HOM): 6,
-                (Genotype.HOM, Genotype.HET): 4,
-                (Genotype.HET, Genotype.WT): 2,
-                (Genotype.WT, Genotype.HET): 2,
-                (Genotype.HET, Genotype.HET): 4,
-            },
-            total_n_successful_matings=10,
-            average_litter_size=2,
-            proportion_male=0.6,
-            stats_per_breeding_scheme={
-                BreedingScheme("het_hom", "hom_het"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=3,
-                    average_litter_size=2.666,
-                    proportion_male=0.625,
-                    average_n_litters_per_pair=1.5,
-                    total_n_offspring=8,
-                    total_n_genotyped_offspring=8,
-                    total_n_sexed_offspring=8,
-                    n_offspring_per_genotype={
-                        (Genotype.HOM, Genotype.HOM): 2,
-                        (Genotype.HET, Genotype.HOM): 6,
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.HOM, Genotype.HOM): 0.25,
-                        (Genotype.HET, Genotype.HOM): 0.75,
-                    },
-                ),
-                BreedingScheme("hom_wt", "het_het"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=2,
-                    average_litter_size=2.0,
-                    proportion_male=0.5,
-                    average_n_litters_per_pair=1.0,
-                    total_n_offspring=4,
-                    total_n_genotyped_offspring=4,
-                    total_n_sexed_offspring=4,
-                    n_offspring_per_genotype={
-                        (
-                            Genotype.HOM,
-                            Genotype.HET,
-                        ): 4
-                    },
-                    proportion_offspring_per_genotype={
-                        (
-                            Genotype.HOM,
-                            Genotype.HET,
-                        ): 1.0
-                    },
-                ),
-                BreedingScheme("het_wt", "wt_het"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=2,
-                    average_litter_size=1.5,
-                    proportion_male=0.6667,
-                    average_n_litters_per_pair=1.0,
-                    total_n_offspring=3,
-                    total_n_genotyped_offspring=3,
-                    total_n_sexed_offspring=3,
-                    n_offspring_per_genotype={
-                        (Genotype.HET, Genotype.WT): 2,
-                        (Genotype.WT, Genotype.HET): 1,
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.HET, Genotype.WT): 0.666,
-                        (Genotype.WT, Genotype.HET): 0.333,
-                    },
-                ),
-                BreedingScheme("het_wt", "wt_hom"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=2,
-                    average_litter_size=1.0,
-                    proportion_male=0.5,
-                    average_n_litters_per_pair=1.0,
-                    total_n_offspring=2,
-                    total_n_genotyped_offspring=2,
-                    total_n_sexed_offspring=2,
-                    n_offspring_per_genotype={
-                        (
-                            Genotype.WT,
-                            Genotype.HET,
-                        ): 1,
-                        (
-                            Genotype.HET,
-                            Genotype.HET,
-                        ): 1,
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.WT, Genotype.HET): 0.5,
-                        (Genotype.HET, Genotype.HET): 0.5,
-                    },
-                ),
-                BreedingScheme("hom_wt", "wt_hom"): BreedingSchemeStatistics(
-                    n_breeding_pairs=1,
-                    n_successful_matings=1,
-                    average_litter_size=3.0,
-                    proportion_male=0.6667,
-                    average_n_litters_per_pair=1.0,
-                    total_n_offspring=3,
-                    total_n_genotyped_offspring=3,
-                    total_n_sexed_offspring=3,
-                    n_offspring_per_genotype={
-                        (
-                            Genotype.HET,
-                            Genotype.HET,
-                        ): 3,
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.HET, Genotype.HET): 1,
-                    },
-                ),
-            },
-        ),
-        3: LineStatistics(
-            line_name="Line-ABC",
-            mutations=["Mut-A", "Mut-B", "Mut-C"],
-            n_mutations=3,
-            total_n_offspring=20,
-            total_n_genotyped_offspring=20,
-            total_n_sexed_offspring=20,
-            total_n_offspring_per_genotype={
-                (Genotype.HET, Genotype.WT, Genotype.HOM): 10,
-                (Genotype.WT, Genotype.HET, Genotype.HOM): 2,
-                (Genotype.WT, Genotype.WT, Genotype.HET): 1,
-                (Genotype.HET, Genotype.WT, Genotype.HET): 1,
-                (Genotype.WT, Genotype.HET, Genotype.WT): 2,
-                (Genotype.WT, Genotype.HET, Genotype.HET): 1,
-                (Genotype.HET, Genotype.HET, Genotype.WT): 2,
-                (Genotype.HET, Genotype.HET, Genotype.HET): 1,
-            },
-            total_n_successful_matings=10,
-            average_litter_size=2,
-            proportion_male=0.6,
-            stats_per_breeding_scheme={
-                BreedingScheme("wt_wt_het", "het_het_het"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=3,
-                    average_litter_size=2.666,
-                    proportion_male=0.625,
-                    average_n_litters_per_pair=1.5,
-                    total_n_offspring=8,
-                    total_n_genotyped_offspring=8,
-                    total_n_sexed_offspring=8,
-                    n_offspring_per_genotype={
-                        (Genotype.HET, Genotype.WT, Genotype.HOM): 6,
-                        (Genotype.WT, Genotype.HET, Genotype.HOM): 2,
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.HET, Genotype.WT, Genotype.HOM): 0.75,
-                        (Genotype.WT, Genotype.HET, Genotype.HOM): 0.25,
-                    },
-                ),
-                BreedingScheme("wt_het_het", "het_het_hom"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=2,
-                    average_litter_size=2.0,
-                    proportion_male=0.5,
-                    average_n_litters_per_pair=1.0,
-                    total_n_offspring=4,
-                    total_n_genotyped_offspring=4,
-                    total_n_sexed_offspring=4,
-                    n_offspring_per_genotype={
-                        (Genotype.HET, Genotype.WT, Genotype.HOM): 4
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.HET, Genotype.WT, Genotype.HOM): 1.0
-                    },
-                ),
-                BreedingScheme("het_wt_wt", "wt_het_hom"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=2,
-                    average_litter_size=1.5,
-                    proportion_male=0.6667,
-                    average_n_litters_per_pair=1.0,
-                    total_n_offspring=3,
-                    total_n_genotyped_offspring=3,
-                    total_n_sexed_offspring=3,
-                    n_offspring_per_genotype={
-                        (Genotype.WT, Genotype.WT, Genotype.HET): 1,
-                        (Genotype.HET, Genotype.WT, Genotype.HET): 1,
-                        (Genotype.WT, Genotype.HET, Genotype.HET): 1,
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.WT, Genotype.WT, Genotype.HET): 0.333,
-                        (Genotype.HET, Genotype.WT, Genotype.HET): 0.333,
-                        (Genotype.WT, Genotype.HET, Genotype.HET): 0.333,
-                    },
-                ),
-                BreedingScheme("het_wt_wt", "wt_hom_het"): BreedingSchemeStatistics(
-                    n_breeding_pairs=2,
-                    n_successful_matings=2,
-                    average_litter_size=1.0,
-                    proportion_male=0.5,
-                    average_n_litters_per_pair=1.0,
-                    total_n_offspring=2,
-                    total_n_genotyped_offspring=2,
-                    total_n_sexed_offspring=2,
-                    n_offspring_per_genotype={
-                        (Genotype.WT, Genotype.HET, Genotype.WT): 2,
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.WT, Genotype.HET, Genotype.WT): 1.0,
-                    },
-                ),
-                BreedingScheme("wt_hom_het", "hom_wt_wt"): BreedingSchemeStatistics(
-                    n_breeding_pairs=1,
-                    n_successful_matings=1,
-                    average_litter_size=3.0,
-                    proportion_male=0.6667,
-                    average_n_litters_per_pair=1.0,
-                    total_n_offspring=3,
-                    total_n_genotyped_offspring=3,
-                    total_n_sexed_offspring=3,
-                    n_offspring_per_genotype={
-                        (Genotype.HET, Genotype.HET, Genotype.WT): 2,
-                        (Genotype.HET, Genotype.HET, Genotype.HET): 1,
-                    },
-                    proportion_offspring_per_genotype={
-                        (Genotype.HET, Genotype.HET, Genotype.WT): 0.666,
-                        (Genotype.HET, Genotype.HET, Genotype.HET): 0.333,
-                    },
-                ),
-            },
-        ),
+    _line_id_to_details = {
+        1: {
+            "name": "Line-A",
+            "mutations": ["Mut-A"],
+            "data_csv": "pyrat-data-1-mutation.csv",
+        },
+        2: {
+            "name": "Line-AB",
+            "mutations": ["Mut-A", "Mut-B"],
+            "data_csv": "pyrat-data-2-mutations.csv",
+        },
+        3: {
+            "name": "Line-ABC",
+            "mutations": ["Mut-A", "Mut-B", "Mut-C"],
+            "data_csv": "pyrat-data-3-mutations.csv",
+        },
     }
 
     def get_lines(self) -> list[pd.DataFrame]:
         """Get names and ids of available lines"""
 
         columns: dict[str, list[str | int]] = {"name": [], "id": []}
-        for line_id, line_stats in self._line_id_to_stats.items():
-            columns["name"].append(line_stats.line_name)
+        for line_id, line_details in self._line_id_to_details.items():
+            columns["name"].append(line_details["name"])
             columns["id"].append(line_id)
 
         return [pd.DataFrame(columns)]
 
     def get_line_name(self, line_id: int) -> str:
-        return self._line_id_to_stats[line_id].line_name
+        return self._line_id_to_details[line_id]["name"]
 
     def get_line_mutations(self, line_id: int) -> list[str]:
         """Get names of mutations for the given line"""
 
-        return self._line_id_to_stats[line_id].mutations
+        return self._line_id_to_details[line_id]["mutations"]
 
     def get_line_stats(
         self,
@@ -560,9 +268,24 @@ class ColonyDev(ColonyManagement):
     ) -> LineStatistics:
         """Get historical stats for the given line"""
 
-        for line_stats in self._line_id_to_stats.values():
-            if line_stats.line_name == line_name:
-                return line_stats
+        selected_id = None
+        for line_id, line_details in self._line_id_to_details.items():
+            if line_details["name"] == line_name:
+                selected_id = line_id
+                break
 
-        msg = f"line stats not found for line name: {line_name}"
-        raise ProcessingError(msg)
+        if selected_id is None:
+            msg = f"line stats not found for line name: {line_name}"
+            raise ValueError(msg)
+
+        data_csv = self._line_id_to_details[selected_id]["data_csv"]
+        animal_df = pd.read_csv(
+            pooch_data_path(data_csv), parse_dates=["DOB"], date_format="%d/%m/%Y"
+        )
+
+        if start_date is not None:
+            animal_df = animal_df[animal_df.DOB.dt.date >= start_date]
+        if end_date is not None:
+            animal_df = animal_df[animal_df.DOB.dt.date <= end_date]
+
+        return self._calculate_line_stats(line_name, [animal_df], start_date, end_date)
