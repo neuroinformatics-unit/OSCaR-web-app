@@ -297,6 +297,7 @@ def test_select_genotypes_post(
 
     # optimisation result context
     context = response.context
+    assert isinstance(context["formset"], GenotypeFormSet)
     assert context["total_n"] == round(surplus.total_n, 2)
     assert context["total_surplus"] == math.ceil(surplus.total_n_surplus)
     assert context["required_n"] == int(surplus.total_n - surplus.total_n_surplus)
@@ -405,6 +406,7 @@ def test_line_stats_post(logged_in_client, line_name, form_data):
     context = response.context
 
     # Line stats context
+    assert isinstance(context["form"], LineStatisticsForm)
     assert context["stats_total_n"] == line_stats.total_n_offspring
     assert context["stats_genotyped_n"] == line_stats.total_n_genotyped_offspring
     assert context["stats_sexed_n"] == line_stats.total_n_sexed_offspring
@@ -428,3 +430,28 @@ def test_line_stats_post(logged_in_client, line_name, form_data):
         convert_html_to_df(context["stats_scheme_proportion_table"]),
         line_stats.create_scheme_proportion_df(decimal_places=2).astype(str),
     )
+
+
+def test_line_stats_post_invalid_form(logged_in_client):
+    """
+    Posting an invalid form should re-render the form, with the
+    appropriate errors.
+    """
+
+    # Invalid form - end_date is before start_date
+    form_data = {"line": "Line-A", "start_date": "2022-08-30", "end_date": "2000-10-20"}
+
+    response = logged_in_client.post(
+        reverse("optimiser:line_stats"),
+        form_data,
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response, template_name="optimiser/line_stats/form_section.html"
+    )
+    assert "form" in response.context
+    assert response.context["form"].non_field_errors() == [
+        "End date cannot be before the start date."
+    ]
+    assert response["HX-Retarget"] == "#line-stats-form-container"
