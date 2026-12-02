@@ -455,3 +455,28 @@ def test_line_stats_post_invalid_form(logged_in_client):
         "End date cannot be before the start date."
     ]
     assert response["HX-Retarget"] == "#line-stats-form-container"
+
+
+def test_line_stats_post_processing_errors(logged_in_client):
+    """
+    Submitting a valid form, which fails the line stats calculation,
+    should show the results page with appropriate error messages.
+    """
+
+    # There are no animals in the dev data after 2030
+    form_data = {"line": "Line-A", "start_date": "2030-05-20", "end_date": ""}
+
+    response = logged_in_client.post(
+        reverse("optimiser:line_stats"),
+        form_data,
+    )
+    messages = [
+        (message.level_tag, str(message)) for message in response.context["messages"]
+    ]
+
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response, template_name="optimiser/line_stats/result.html"
+    )
+    assert isinstance(response.context["form"], LineStatisticsForm)
+    assert messages == [("error", "No animals found for chosen line after 2030-05-20")]
