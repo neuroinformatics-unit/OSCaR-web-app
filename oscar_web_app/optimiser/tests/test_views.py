@@ -315,6 +315,41 @@ def test_select_genotypes_post(
     )
 
 
+def test_select_genotypes_post_invalid_formset(logged_in_client):
+    """
+    Posting an invalid formset should re-render the form, with the
+    appropriate errors.
+    """
+
+    # Invalid formset - all forms are marked for deletion
+    formset_params = [
+        {
+            "Mut-A": "WT",
+            "count_type": "any_sex",
+            "count_any_sex": 1,
+            "count_males": 1,
+            "count_females": 1,
+            "DELETE": "on",
+        },
+    ]
+    formset_data = create_formset_data(formset_params)
+
+    response = logged_in_client.post(
+        reverse("optimiser:select_genotypes", args=[1]),
+        formset_data,
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response, template_name="optimiser/breeding_plan/genotype_section.html"
+    )
+    assert "formset" in response.context
+    assert response.context["formset"].non_form_errors() == [
+        "Please provide at least one genotype"
+    ]
+    assert response["HX-Retarget"] == "#genotype-form-container"
+
+
 def test_line_stats_get(logged_in_client):
     """Test line statistics form is shown on GET."""
 
