@@ -244,7 +244,7 @@ def _create_line_stats_context(
     line_stats_form : LineStatisticsForm
         The completed line statistics form
     decimal_places: int
-            Number of decimal places to round values to.
+        Number of decimal places to round values to.
 
     Returns
     -------

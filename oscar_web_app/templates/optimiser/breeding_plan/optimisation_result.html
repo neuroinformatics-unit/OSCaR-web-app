@@ -1,9 +1,9 @@
 <div class="my-3 border-bottom border-secondary"></div>
-{% comment %} Tabs for the optimal schemes information {% endcomment %}
 <h2 class="my-3">Optimal breeding schemes</h2>
 {% include "messages.html" %}
 {% comment %} Only render result if optimisation completed successfully {% endcomment %}
 {% if scheme_table %}
+  {% comment %} Tabs for the optimal schemes information {% endcomment %}
   <ul class="nav nav-tabs" role="tablist">
     <li class="nav-item" role="presentation">
       <button class="nav-link active"
