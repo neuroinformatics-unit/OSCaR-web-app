@@ -176,6 +176,8 @@ def _create_optimisation_result_context(
 
     Parameters
     ----------
+    request: HttpRequest
+        The request that triggered this optimisation calculation
     line_name : str
         Name of the line
     formset : GenotypeFormSet
@@ -237,6 +239,8 @@ def _create_line_stats_context(
 
     Parameters
     ----------
+    request: HttpRequest
+        The request that triggered this line statistics calculation
     line_stats_form : LineStatisticsForm
         The completed line statistics form
     decimal_places: int
