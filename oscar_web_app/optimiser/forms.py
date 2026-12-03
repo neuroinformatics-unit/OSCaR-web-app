@@ -166,7 +166,7 @@ class WtPlusOrMinusForm(forms.Form):
         self.helper.disable_csrf = True
 
         # Show label and field on one line - next to each other
-        self.helper.label_class = "col-auto col-form-label"
+        self.helper.label_class = "col-auto col-form-label px-0"
         self.helper.field_class = "col-auto"
         self.helper.layout = Layout(
             *[Field(name, wrapper_class="row") for name in self.fields]
