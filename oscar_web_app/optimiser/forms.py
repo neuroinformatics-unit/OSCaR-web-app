@@ -31,7 +31,7 @@ def _fetch_line_choices(*, return_ids: bool = True) -> list[tuple[int | str, str
     """
 
     # Start with an empty default choice
-    lines = [("", "--------")]
+    lines: list[tuple[int | str, str]] = [("", "--------")]
 
     for line_df in get_colony().get_lines():
         if not line_df.empty:

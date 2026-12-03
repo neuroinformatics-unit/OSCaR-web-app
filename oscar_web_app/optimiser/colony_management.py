@@ -2,6 +2,7 @@ from abc import ABC
 from abc import abstractmethod
 from enum import StrEnum
 from typing import TYPE_CHECKING
+from typing import Any
 
 import pandas as pd
 from django.conf import settings
@@ -224,7 +225,7 @@ class ColonyDev(ColonyManagement):
     For development, this class returns fake colony data.
     """
 
-    _line_id_to_details = {
+    _line_id_to_details: dict[int, dict[str, Any]] = {
         1: {
             "name": "Line-A",
             "mutations": ["Mut-A"],
