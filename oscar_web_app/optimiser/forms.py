@@ -1,6 +1,7 @@
 from crispy_forms.bootstrap import StrictButton
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Column
+from crispy_forms.layout import Field
 from crispy_forms.layout import Layout
 from crispy_forms.layout import Row
 from crispy_forms.layout import Submit
@@ -92,6 +93,7 @@ class LineStatisticsForm(forms.Form):
     wt_plus_or_minus = forms.ChoiceField(
         label="+/+ and -/-",
         choices=[(None, "filter all"), ("PLUS", "+/+ is WT"), ("MINUS", "-/- is WT")],
+        initial=None,
         required=False,
     )
 
@@ -135,6 +137,34 @@ class LineStatisticsForm(forms.Form):
                 ),
                 css_class="justify-content-center align-items-end",
             )
+        )
+
+
+class WtPlusOrMinusForm(forms.Form):
+    """
+    Small form to allow selection of wt as +/+ or -/- next to the
+    main genotype formset.
+    """
+
+    wt_plus_or_minus = forms.ChoiceField(
+        label="+/+ and -/- :",
+        choices=[(None, "filter all"), ("PLUS", "+/+ is WT"), ("MINUS", "-/- is WT")],
+        initial=None,
+        required=False,
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.helper = FormHelper()
+        self.helper.form_tag = False
+        self.helper.disable_csrf = True
+
+        # Show label and field on one line - next to each other
+        self.helper.label_class = "col-auto col-form-label"
+        self.helper.field_class = "col-auto"
+        self.helper.layout = Layout(
+            *[Field(name, wrapper_class="row") for name in self.fields]
         )
 
 
