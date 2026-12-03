@@ -12,6 +12,7 @@ from oscar_colony.colony_management.pyrat.api import get_pyrat_data
 from oscar_colony.colony_management.pyrat.api import get_pyrat_line_mutations
 from oscar_colony.colony_management.pyrat.api import get_pyrat_line_name
 from oscar_colony.colony_management.pyrat.api import get_pyrat_lines
+from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 from oscar_colony.colony_management.pyrat.standardise import standardise_pyrat_csv
 from oscar_colony.historical_stats import LineStatistics
 from oscar_colony.historical_stats import calculate_historical_stats_for_line
@@ -86,6 +87,7 @@ class ColonyManagement(ABC):
         line_name: str,
         start_date: date | None = None,
         end_date: date | None = None,
+        wt_plus_or_minus: WildtypeSymbol | None = None,
     ) -> LineStatistics:
         """Get historical stats for the given line"""
 
@@ -95,6 +97,7 @@ class ColonyManagement(ABC):
         animal_data: Iterable[pd.DataFrame],
         start_date: date | None = None,
         end_date: date | None = None,
+        wt_plus_or_minus: WildtypeSymbol | None = None,
     ) -> LineStatistics:
         """Standardise animal data and calculate line statistics."""
 
@@ -113,7 +116,9 @@ class ColonyManagement(ABC):
                     msg += f" before {end_date.isoformat()}"
                 raise ProcessingError(msg)
 
-            standard_df = standardise_pyrat_csv(animal_df)
+            standard_df = standardise_pyrat_csv(
+                animal_df, wt_plus_or_minus=wt_plus_or_minus
+            )
             standardised_dfs.append(standard_df)
 
         merged_df = pd.concat(standardised_dfs)
@@ -206,6 +211,7 @@ class ColonyPyRAT(ColonyManagement):
         line_name: str,
         start_date: date | None = None,
         end_date: date | None = None,
+        wt_plus_or_minus: WildtypeSymbol | None = None,
     ) -> LineStatistics:
         """Get historical stats for the given line."""
 
@@ -217,7 +223,13 @@ class ColonyPyRAT(ColonyManagement):
             birth_date_to=end_date,
         )
 
-        return self._calculate_line_stats(line_name, animal_data, start_date, end_date)
+        return self._calculate_line_stats(
+            line_name,
+            animal_data,
+            start_date=start_date,
+            end_date=end_date,
+            wt_plus_or_minus=wt_plus_or_minus,
+        )
 
 
 class ColonyDev(ColonyManagement):
@@ -271,6 +283,7 @@ class ColonyDev(ColonyManagement):
         line_name: str,
         start_date: date | None = None,
         end_date: date | None = None,
+        wt_plus_or_minus: WildtypeSymbol | None = None,
     ) -> LineStatistics:
         """Get historical stats for the given line"""
 
@@ -297,4 +310,10 @@ class ColonyDev(ColonyManagement):
             if end_date is not None:
                 animal_df = animal_df[animal_df.DOB.dt.date <= end_date]
 
-        return self._calculate_line_stats(line_name, [animal_df], start_date, end_date)
+        return self._calculate_line_stats(
+            line_name,
+            [animal_df],
+            start_date=start_date,
+            end_date=end_date,
+            wt_plus_or_minus=wt_plus_or_minus,
+        )

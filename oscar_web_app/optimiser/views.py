@@ -6,6 +6,7 @@ import pandas as pd
 from django.contrib import messages
 from django.shortcuts import redirect
 from django.shortcuts import render
+from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 
 from oscar_web_app.optimiser.colony_management import ProcessingError
 
@@ -256,10 +257,18 @@ def _create_line_stats_context(
     start_date = line_stats_form.cleaned_data["start_date"]
     end_date = line_stats_form.cleaned_data["end_date"]
 
+    wt_plus_or_minus = line_stats_form.cleaned_data["wt_plus_or_minus"]
+    wt_plus_or_minus = (
+        WildtypeSymbol[wt_plus_or_minus] if wt_plus_or_minus != "" else None
+    )
+
     colony_management = get_colony()
     try:
         line_stats = colony_management.get_line_stats(
-            line_name=line_name, start_date=start_date, end_date=end_date
+            line_name=line_name,
+            start_date=start_date,
+            end_date=end_date,
+            wt_plus_or_minus=wt_plus_or_minus,
         )
     except ProcessingError as e:
         messages.error(request, str(e))

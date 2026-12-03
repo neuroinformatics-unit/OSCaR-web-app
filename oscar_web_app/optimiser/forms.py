@@ -89,6 +89,11 @@ class LineStatisticsForm(forms.Form):
         required=False,
         label="end date (optional)",
     )
+    wt_plus_or_minus = forms.ChoiceField(
+        label="+/+ and -/-",
+        choices=[(None, "filter all"), ("PLUS", "+/+ is WT"), ("MINUS", "-/- is WT")],
+        required=False,
+    )
 
     def clean(self):
         """Error if end_date is before start_date."""
@@ -123,6 +128,7 @@ class LineStatisticsForm(forms.Form):
                 Column("line", css_class="col-md-4"),
                 Column("start_date", css_class="col-auto"),
                 Column("end_date", css_class="col-auto"),
+                Column("wt_plus_or_minus", css_class="col-auto"),
                 Column(
                     Submit("submit", "Calculate", css_class="btn btn-primary mb-3"),
                     css_class="col-auto",
