@@ -1,12 +1,13 @@
 import re
+from datetime import date
 
 import pandas as pd
 import pytest
-from django.http import Http404
 from oscar_colony.historical_stats import LineStatistics
 
 from oscar_web_app.optimiser.colony_management import ColonyDev
 from oscar_web_app.optimiser.colony_management import ColonyPyRAT
+from oscar_web_app.optimiser.colony_management import ProcessingError
 from oscar_web_app.optimiser.colony_management import get_colony
 from oscar_web_app.optimiser.forms import GenotypeFormSet
 from tests.helpers import assert_dataclass_equal
@@ -36,7 +37,7 @@ def test_get_invalid_colony(settings):
 
 def test_optimise_invalid_scheme():
     """
-    Test failed optimisations raise a 404 exception with an
+    Test failed optimisations raise a ProcessingError with an
     appropriate message.
     """
 
@@ -65,7 +66,7 @@ def test_optimise_invalid_scheme():
     formset.is_valid()
 
     error_msg = "Optimisation failed for this line / genotypes combination"
-    with pytest.raises(Http404, match=error_msg):
+    with pytest.raises(ProcessingError, match=error_msg):
         get_colony().optimise_schemes(line_stats, formset)
 
 
@@ -131,51 +132,92 @@ def test_pyrat_colony_mutations(mocker):
         return_value=mocked_mutations,
     )
 
-    line_name = get_colony().get_line_mutations(line_id=line_id)
+    line_mutations = get_colony().get_line_mutations(line_id=line_id)
 
     # Check it called the PyRAT function once, with the right line id,
     # and returned the value unchanged
     assert mocked_func.call_count == 1
     assert mocked_func.call_args == ((line_id,),)
-    assert line_name == mocked_mutations
+    assert line_mutations == mocked_mutations
 
 
+@pytest.mark.parametrize(
+    ("start_date", "end_date", "expected_msg"),
+    [
+        pytest.param(
+            None,
+            None,
+            "No animals found for chosen line",
+            id="No date limits",
+        ),
+        pytest.param(
+            date(2022, 8, 15),
+            None,
+            "No animals found for chosen line after 2022-08-15",
+            id="Only start date limit",
+        ),
+        pytest.param(
+            None,
+            date(2022, 9, 12),
+            "No animals found for chosen line before 2022-09-12",
+            id="Only end date limit",
+        ),
+        pytest.param(
+            date(2000, 8, 5),
+            date(2022, 9, 12),
+            "No animals found for chosen line between 2000-08-05 and 2022-09-12",
+            id="Start and end date limit",
+        ),
+    ],
+)
 @pytest.mark.usefixtures("colony_software_pyrat")
-def test_line_stats_no_animals(mocker):
-    """Test a line with no animals triggers a 404 response."""
+def test_line_stats_no_animals(mocker, start_date, end_date, expected_msg):
+    """Test a line with no animals triggers a ProcessingError."""
 
-    mocker.patch(
+    mocked_func = mocker.patch(
         "oscar_web_app.optimiser.colony_management.get_pyrat_data",
         return_value=[pd.DataFrame()],
     )
 
-    error_msg = "No animals found for chosen line"
-    with pytest.raises(Http404, match=error_msg):
-        get_colony().get_line_stats("TEST-LINE")
+    with pytest.raises(ProcessingError, match=expected_msg):
+        get_colony().get_line_stats(
+            "TEST-LINE", start_date=start_date, end_date=end_date
+        )
+
+    # Check it called get_pyrat_data once with the right arguments
+    mocked_func.assert_called_once_with(
+        species_name="Mouse",
+        line_name="TEST-LINE",
+        birth_date_from=start_date,
+        birth_date_to=end_date,
+    )
 
 
 @pytest.mark.parametrize(
-    ("pyrat_csv_name", "line_name"),
+    ("pyrat_csv_name", "line_name", "expected_stats"),
     [
         pytest.param(
             "pyrat-data-1-mutation.csv",
             "Line-A",
+            "expected_stats_1_mutation",
             id="1 mutation",
         ),
         pytest.param(
             "pyrat-data-2-mutations.csv",
             "Line-AB",
+            "expected_stats_2_mutations",
             id="2 mutations",
         ),
         pytest.param(
             "pyrat-data-3-mutations.csv",
             "Line-ABC",
+            "expected_stats_3_mutations",
             id="3 mutations",
         ),
     ],
 )
 @pytest.mark.usefixtures("colony_software_pyrat")
-def test_line_stats(pyrat_csv_name, line_name, mocker):
+def test_line_stats(pyrat_csv_name, line_name, expected_stats, request, mocker):
     """
     Test the correct line stats are returned when using mocked animal data with
     one, two or three mutations.
@@ -191,15 +233,12 @@ def test_line_stats(pyrat_csv_name, line_name, mocker):
     # the whole processing pipeline to calculate historical stats
     line_stats = get_colony().get_line_stats(line_name)
 
-    # Expected stats are the same as used in the dev data
-    expected_stats = ColonyDev().get_line_stats(line_name)
-
-    assert_dataclass_equal(line_stats, expected_stats)
+    assert_dataclass_equal(line_stats, request.getfixturevalue(expected_stats))
 
 
 @pytest.mark.usefixtures("colony_software_pyrat")
 def test_line_stats_all_filtered(mocker):
-    """Test that 404 is raised when no rows remain after standardisation"""
+    """Test that ProcessingError is raised when no rows remain after standardisation"""
 
     animal_data = pd.read_csv(pooch_data_path("pyrat-data-all-forbidden.csv"))
     mocker.patch(
@@ -208,5 +247,5 @@ def test_line_stats_all_filtered(mocker):
     )
 
     error_msg = "No animals remain for chosen line after standardisation"
-    with pytest.raises(Http404, match=error_msg):
+    with pytest.raises(ProcessingError, match=error_msg):
         get_colony().get_line_stats("Line-AB")

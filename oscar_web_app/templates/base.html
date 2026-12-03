@@ -15,7 +15,9 @@
     <meta name="description"
           content="A web application to view data processed via OSCaR." />
     <meta name="author" content="UCL ARC" />
-    <link rel="icon" href="{% static 'images/favicons/favicon.ico' %}" />
+    <link rel="icon"
+          type="image/svg+xml"
+          href="{% static 'images/favicons/oscar-icon.svg' %}" />
     {% block css %}
       <!-- Latest compiled and minified Bootstrap CSS -->
       <link rel="stylesheet"
@@ -40,6 +42,9 @@
               crossorigin="anonymous"
               referrerpolicy="no-referrer"></script>
       <!-- Your stuff: Third-party javascript libraries go here -->
+      <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js"
+              integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg"
+              crossorigin="anonymous"></script>
       <!-- place project specific Javascript in this file -->
       {% compress js %}
         <script defer src="{% static 'js/project.js' %}"></script>
@@ -48,64 +53,77 @@
   </head>
   <body class="{% block bodyclass %}{% endblock bodyclass %}">
     {% block body %}
-      <div class="mb-1">
-        <nav class="navbar navbar-expand-md navbar-light bg-light">
-          <div class="container-fluid">
-            <button class="navbar-toggler navbar-toggler-right"
-                    type="button"
-                    data-bs-toggle="collapse"
-                    data-bs-target="#navbarSupportedContent"
-                    aria-controls="navbarSupportedContent"
-                    aria-expanded="false"
-                    aria-label="Toggle navigation">
-              <span class="navbar-toggler-icon"></span>
-            </button>
-            <a class="navbar-brand" href="{% url 'home' %}">OSCaR</a>
-            <div class="collapse navbar-collapse" id="navbarSupportedContent">
-              <ul class="navbar-nav mr-auto">
+      <div class="container-fluid">
+        <div class="row">
+          <div class="offcanvas-xl offcanvas-start bg-primary col-auto align-self-start sticky-xl-top vh-100 px-5 border-end border-light"
+               tabindex="-1"
+               id="sidebar"
+               aria-label="Sidebar">
+            <div class="offcanvas-header">
+              <img src="{% static 'images/oscar-logo.svg' %}"
+                   alt="OSCaR logo"
+                   height="50" />
+              <button type="button"
+                      class="btn-close ms-auto"
+                      data-bs-dismiss="offcanvas"
+                      data-bs-target="#sidebar"
+                      aria-label="Close"></button>
+            </div>
+            <nav class="offcanvas-body flex-column px-0 pt-3">
+              <img src="{% static 'images/oscar-logo.svg' %}"
+                   alt="OSCaR logo"
+                   height="50"
+                   class="d-none d-xl-block my-3" />
+              <ul class="nav flex-column">
                 <li class="nav-item active">
-                  <a class="nav-link" href="{% url 'home' %}">Home <span class="visually-hidden">(current)</span></a>
+                  <a class="nav-link link-dark fs-5"
+                     href="{% url 'optimiser:select_line' %}">Breeding Plan<span class="visually-hidden">(current)</span></a>
                 </li>
-                <li class="nav-item">
-                  <a class="nav-link" href="{% url 'about' %}">About</a>
+                <li class="nav-item border-top border-secondary">
+                  <a class="nav-link link-dark fs-5"
+                     href="{% url 'optimiser:line_stats' %}">Historical Data and Statistics</a>
+                </li>
+                <li class="nav-item border-top border-secondary">
+                  <a class="nav-link link-dark fs-5"
+                     href="{% url 'optimiser:validation' %}">Validation</a>
+                </li>
+                <li class="nav-item border-top border-secondary">
+                  <a class="nav-link link-dark fs-5" href="{% url 'optimiser:rules' %}">Rules Hierarchy</a>
                 </li>
                 {% if request.user.is_authenticated %}
                   <li class="nav-item">
                     {# URL provided by django-allauth/account/urls.py #}
-                    <a class="nav-link" href="{% url 'account_logout' %}">{% translate "Sign Out" %}</a>
+                    <a class="nav-link link-dark fs-5 border-top border-secondary"
+                       href="{% url 'account_logout' %}">{% translate "Sign Out" %}</a>
                   </li>
-                {% else %}
-                  {% if ACCOUNT_ALLOW_REGISTRATION %}
-                    <li class="nav-item">
-                      {# URL provided by django-allauth/account/urls.py #}
-                      <a id="sign-up-link"
-                         class="nav-link"
-                         href="{% url 'account_signup' %}">{% translate "Sign Up" %}</a>
-                    </li>
-                  {% endif %}
                 {% endif %}
               </ul>
-            </div>
+            </nav>
           </div>
-        </nav>
-      </div>
-      <div class="container">
-        {% if messages %}
-          {% for message in messages %}
-            <div class="alert alert-dismissible {% if message.tags %}alert-{{ message.tags }}{% endif %}">
-              {{ message }}
-              <button type="button"
-                      class="btn-close"
-                      data-bs-dismiss="alert"
-                      aria-label="Close"></button>
-            </div>
-          {% endfor %}
-        {% endif %}
-        {% block main %}
-          {% block content %}
-            <p>Use this document as a way to quick start any new project.</p>
-          {% endblock content %}
-        {% endblock main %}
+          <div class="col p-0">
+            <header class="d-flex align-items-center navbar bg-primary position-relative">
+              <button class="navbar-toggler d-xl-none ms-3 position-absolute"
+                      type="button"
+                      data-bs-toggle="offcanvas"
+                      data-bs-target="#sidebar"
+                      aria-controls="sidebar"
+                      aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+              </button>
+              <h1 class="text-center w-100 m-0 col">
+                {% block header-title %}
+                  OSCaR
+                {% endblock header-title %}
+              </h1>
+            </header>
+            {% include "messages.html" %}
+            {% block main %}
+              {% block content %}
+                <p>Use this document as a way to quick start any new project.</p>
+              {% endblock content %}
+            {% endblock main %}
+          </div>
+        </div>
       </div>
     {% endblock body %}
     <!-- /container -->

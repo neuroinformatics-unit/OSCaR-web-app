@@ -1,21 +1,21 @@
 import math
+from datetime import date
 from http import HTTPStatus
 
 import pandas as pd
 import pytest
-from django.http import Http404
 from django.urls import reverse
 from oscar_colony.breeding_scheme import Genotype
+from oscar_colony.optimise.optimal_scheme_calculator import LineStatistics
 from oscar_colony.optimise.optimal_scheme_calculator import calculate_optimal_scheme
 from oscar_colony.optimise.surplus_summary import SexSplit
-from pytest_django.asserts import assertRaisesMessage
 from pytest_django.asserts import assertRedirects
 from pytest_django.asserts import assertTemplateUsed
 
 from oscar_web_app.optimiser.colony_management import get_colony
 from oscar_web_app.optimiser.forms import GenotypeFormSet
 from oscar_web_app.optimiser.forms import LineForm
-from oscar_web_app.optimiser.views import select_genotypes
+from oscar_web_app.optimiser.forms import LineStatisticsForm
 from tests.helpers import convert_html_to_df
 from tests.helpers import create_formset_data
 
@@ -32,7 +32,13 @@ def logged_in_client(client, django_user_model):
 
 @pytest.mark.parametrize(
     "path",
-    [reverse("optimiser:select_line"), reverse("optimiser:select_genotypes", args=[1])],
+    [
+        reverse("optimiser:select_line"),
+        reverse("optimiser:select_genotypes", args=[1]),
+        reverse("optimiser:line_stats"),
+        reverse("optimiser:validation"),
+        reverse("optimiser:rules"),
+    ],
 )
 @pytest.mark.django_db
 def test_access_page_not_logged_in(client, path):
@@ -50,7 +56,9 @@ def test_select_line_get(logged_in_client):
     response = logged_in_client.get(reverse("optimiser:select_line"))
     assert response.status_code == HTTPStatus.OK
     assert isinstance(response.context["form"], LineForm)
-    assertTemplateUsed(response=response, template_name="optimiser/select_line.html")
+    assertTemplateUsed(
+        response=response, template_name="optimiser/breeding_plan/breeding_plan.html"
+    )
 
 
 @pytest.mark.parametrize(
@@ -68,6 +76,19 @@ def test_select_line_post(logged_in_client, line_id, line_name):
 
     assert logged_in_client.session[str(line_id)] == line_name
     assertRedirects(response, reverse("optimiser:select_genotypes", args=[line_id]))
+
+
+def test_select_line_post_empty_id(logged_in_client):
+    """Selecting the empty line, ---, should render the placeholder template."""
+
+    response = logged_in_client.post(reverse("optimiser:select_line"), {"line": ""})
+
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response,
+        template_name="optimiser/breeding_plan/genotype_formset_placeholder.html",
+    )
+    assert "form" not in response.context
 
 
 @pytest.mark.parametrize(
@@ -97,22 +118,29 @@ def test_select_genotypes_get(logged_in_client, line_id, mutations):
     )
 
     assertTemplateUsed(
-        response=response, template_name="optimiser/select_genotypes.html"
+        response=response, template_name="optimiser/breeding_plan/genotype_section.html"
     )
 
 
-def test_select_line_with_no_mutations(rf, mocker):
-    """Test that the absence of mutations triggers a 404 response."""
+def test_select_line_with_no_mutations(logged_in_client, mocker):
+    """Test that the absence of mutations triggers an error message."""
 
     mocker.patch(
         "oscar_web_app.optimiser.colony_management.ColonyDev.get_line_mutations",
         return_value=[],
     )
 
-    request = rf.get(reverse("optimiser:select_genotypes", args=[1]))
+    response = logged_in_client.get(reverse("optimiser:select_genotypes", args=[1]))
+    messages = [
+        (message.level_tag, str(message)) for message in response.context["messages"]
+    ]
 
-    with assertRaisesMessage(Http404, "No mutations found for chosen line"):
-        select_genotypes(request, line_id=1)
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response, template_name="optimiser/breeding_plan/genotype_section.html"
+    )
+    assert "formset" not in response.context
+    assert messages == [("error", "No mutations found for chosen line")]
 
 
 @pytest.mark.parametrize(
@@ -258,15 +286,223 @@ def test_select_genotypes_post(
     )
 
     assert response.status_code == HTTPStatus.OK
-    assertTemplateUsed(response=response, template_name="optimiser/result.html")
+    assertTemplateUsed(
+        response=response,
+        template_name="optimiser/breeding_plan/optimisation_result.html",
+    )
+
+    # Values should match those from the optimisation calculation
+    line_stats = get_colony().get_line_stats(line_name)
+    breeding_schemes, surplus = calculate_optimal_scheme(
+        required_n_per_genotype, line_stats=line_stats, default_litter_size=6
+    )
+
+    # optimisation result context
+    context = response.context
+    assert isinstance(context["formset"], GenotypeFormSet)
+    assert context["total_n"] == round(surplus.total_n, 2)
+    assert context["total_surplus"] == math.ceil(surplus.total_n_surplus)
+    assert context["required_n"] == int(surplus.total_n - surplus.total_n_surplus)
+
+    pd.testing.assert_frame_equal(
+        convert_html_to_df(context["scheme_table"]),
+        pd.DataFrame(
+            breeding_schemes.items(), columns=("Scheme", "N matings"), dtype=str
+        ),
+    )
+    pd.testing.assert_frame_equal(
+        convert_html_to_df(context["surplus_genotype_table"]),
+        surplus.create_genotype_df(
+            decimal_places=2, round_up_total_surplus=True
+        ).astype(str),
+    )
+
+
+def test_select_genotypes_post_invalid_formset(logged_in_client):
+    """
+    Posting an invalid formset should re-render the form, with the
+    appropriate errors.
+    """
+
+    # Invalid formset - all forms are marked for deletion
+    formset_params = [
+        {
+            "Mut-A": "WT",
+            "count_type": "any_sex",
+            "count_any_sex": 1,
+            "count_males": 1,
+            "count_females": 1,
+            "DELETE": "on",
+        },
+    ]
+    formset_data = create_formset_data(formset_params)
+
+    response = logged_in_client.post(
+        reverse("optimiser:select_genotypes", args=[1]),
+        formset_data,
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response, template_name="optimiser/breeding_plan/genotype_section.html"
+    )
+    assert "formset" in response.context
+    assert response.context["formset"].non_form_errors() == [
+        "Please provide at least one genotype"
+    ]
+    assert response["HX-Retarget"] == "#genotype-form-container"
+
+
+@pytest.mark.parametrize(
+    ("line_id", "formset_params", "mocked_line_stats", "expected_msg"),
+    [
+        pytest.param(
+            4,
+            [
+                {
+                    "Mut-D": "WT",
+                    "count_type": "any_sex",
+                    "count_any_sex": 5,
+                    "count_males": 1,
+                    "count_females": 1,
+                }
+            ],
+            None,
+            "No animals found for chosen line",
+            id="No animals found for line",
+        ),
+        pytest.param(
+            1,
+            [
+                {
+                    "Mut-A": "WT",
+                    "count_type": "any_sex",
+                    "count_any_sex": 5,
+                    "count_males": 1,
+                    "count_females": 1,
+                }
+            ],
+            LineStatistics(line_name="Line-A", mutations=["Mut-A"]),
+            "Optimisation failed for this line / genotypes combination.",
+            id="Fails at optimisation step",
+        ),
+    ],
+)
+def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
+    mocker, logged_in_client, line_id, formset_params, mocked_line_stats, expected_msg
+):
+    """
+    Submitting a valid formset, which fails the optimisation calculations,
+    should show the results page with appropriate error messages.
+    """
+
+    if mocked_line_stats is not None:
+        mocker.patch(
+            "oscar_web_app.optimiser.colony_management.ColonyDev.get_line_stats",
+            return_value=mocked_line_stats,
+        )
+
+    formset_data = create_formset_data(formset_params)
+    response = logged_in_client.post(
+        reverse("optimiser:select_genotypes", args=[line_id]),
+        formset_data,
+    )
+    messages = [
+        (message.level_tag, str(message)) for message in response.context["messages"]
+    ]
+
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response,
+        template_name="optimiser/breeding_plan/optimisation_result.html",
+    )
+    assert isinstance(response.context["formset"], GenotypeFormSet)
+    assert messages == [("error", expected_msg)]
+
+
+def test_line_stats_get(logged_in_client):
+    """Test line statistics form is shown on GET."""
+
+    response = logged_in_client.get(reverse("optimiser:line_stats"))
+
+    assert response.status_code == HTTPStatus.OK
+    assert isinstance(response.context["form"], LineStatisticsForm)
+    assertTemplateUsed(
+        response=response, template_name="optimiser/line_stats/line_stats.html"
+    )
+
+
+@pytest.mark.parametrize(
+    ("line_name", "form_data"),
+    [
+        pytest.param(
+            "Line-A",
+            {"line": "Line-A", "start_date": "", "end_date": ""},
+            id="1 mutation (no time restraint)",
+        ),
+        pytest.param(
+            "Line-AB",
+            {"line": "Line-AB", "start_date": "", "end_date": ""},
+            id="2 mutations (no time restraint)",
+        ),
+        pytest.param(
+            "Line-ABC",
+            {"line": "Line-ABC", "start_date": "", "end_date": ""},
+            id="3 mutations (no time restraint)",
+        ),
+        pytest.param(
+            "Line-A",
+            {"line": "Line-A", "start_date": "2025-11-10", "end_date": ""},
+            id="1 mutation (start time restraint)",
+        ),
+        pytest.param(
+            "Line-A",
+            {"line": "Line-A", "start_date": "", "end_date": "2025-11-10"},
+            id="1 mutation (end time restraint)",
+        ),
+        pytest.param(
+            "Line-A",
+            {"line": "Line-A", "start_date": "2025-11-10", "end_date": "2025-12-15"},
+            id="1 mutation (start and end time restraint)",
+        ),
+    ],
+)
+def test_line_stats_post(logged_in_client, line_name, form_data):
+    """
+    Test submission of line statistics form renders results page with
+    correct context values.
+    """
+
+    # Form params that are the same for all cases
+    response = logged_in_client.post(
+        reverse("optimiser:line_stats"),
+        form_data,
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response,
+        template_name="optimiser/line_stats/result.html",
+    )
 
     # Values should match those in the given line stats
-    line_stats = get_colony().get_line_stats(line_name)
-    context = response.context
+    start_date = (
+        date.fromisoformat(form_data["start_date"])
+        if form_data["start_date"] != ""
+        else None
+    )
+    end_date = (
+        date.fromisoformat(form_data["end_date"])
+        if form_data["end_date"] != ""
+        else None
+    )
+    line_stats = get_colony().get_line_stats(
+        line_name, start_date=start_date, end_date=end_date
+    )
 
     # Line stats context
-    assert context["line_name"] == line_stats.line_name
-    assert context["mutations"] == line_stats.mutations
+    context = response.context
+    assert isinstance(context["form"], LineStatisticsForm)
     assert context["stats_total_n"] == line_stats.total_n_offspring
     assert context["stats_genotyped_n"] == line_stats.total_n_genotyped_offspring
     assert context["stats_sexed_n"] == line_stats.total_n_sexed_offspring
@@ -291,25 +527,52 @@ def test_select_genotypes_post(
         line_stats.create_scheme_proportion_df(decimal_places=2).astype(str),
     )
 
-    # Values should match those from the optimisation calculation
-    breeding_schemes, surplus = calculate_optimal_scheme(
-        required_n_per_genotype, line_stats=line_stats, default_litter_size=6
+
+def test_line_stats_post_invalid_form(logged_in_client):
+    """
+    Posting an invalid form should re-render the form, with the
+    appropriate errors.
+    """
+
+    # Invalid form - end_date is before start_date
+    form_data = {"line": "Line-A", "start_date": "2022-08-30", "end_date": "2000-10-20"}
+
+    response = logged_in_client.post(
+        reverse("optimiser:line_stats"),
+        form_data,
     )
 
-    # optimisation result context
-    assert context["total_n"] == round(surplus.total_n, 2)
-    assert context["total_surplus"] == math.ceil(surplus.total_n_surplus)
-    assert context["required_n"] == int(surplus.total_n - surplus.total_n_surplus)
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response, template_name="optimiser/line_stats/form_section.html"
+    )
+    assert "form" in response.context
+    assert response.context["form"].non_field_errors() == [
+        "End date cannot be before the start date."
+    ]
+    assert response["HX-Retarget"] == "#line-stats-form-container"
 
-    pd.testing.assert_frame_equal(
-        convert_html_to_df(context["scheme_table"]),
-        pd.DataFrame(
-            breeding_schemes.items(), columns=("Scheme", "N matings"), dtype=str
-        ),
+
+def test_line_stats_post_processing_errors(logged_in_client):
+    """
+    Submitting a valid form, which fails the line stats calculation,
+    should show the results page with appropriate error messages.
+    """
+
+    # There are no animals in the dev data after 2030
+    form_data = {"line": "Line-A", "start_date": "2030-05-20", "end_date": ""}
+
+    response = logged_in_client.post(
+        reverse("optimiser:line_stats"),
+        form_data,
     )
-    pd.testing.assert_frame_equal(
-        convert_html_to_df(context["surplus_genotype_table"]),
-        surplus.create_genotype_df(
-            decimal_places=2, round_up_total_surplus=True
-        ).astype(str),
+    messages = [
+        (message.level_tag, str(message)) for message in response.context["messages"]
+    ]
+
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response, template_name="optimiser/line_stats/result.html"
     )
+    assert isinstance(response.context["form"], LineStatisticsForm)
+    assert messages == [("error", "No animals found for chosen line after 2030-05-20")]
