@@ -6,7 +6,6 @@ import pandas as pd
 from django.contrib import messages
 from django.shortcuts import redirect
 from django.shortcuts import render
-from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 
 from oscar_web_app.optimiser.colony_management import ProcessingError
 
@@ -90,7 +89,7 @@ def select_genotypes(request: HttpRequest, line_id: int) -> HttpResponse:
                 context,
             )
 
-        # show the invalid formset with any errors displayed
+        # show the invalid forms with any errors displayed
         response = render(
             request,
             "optimiser/breeding_plan/genotype_section.html",
@@ -99,7 +98,7 @@ def select_genotypes(request: HttpRequest, line_id: int) -> HttpResponse:
         response["HX-Retarget"] = "#genotype-form-container"
         return response
 
-    # show the empty formset
+    # show the empty forms
     formset = GenotypeFormSet(
         form_kwargs={"mutation_names": mutations}, error_messages=error_messages
     )
@@ -208,14 +207,9 @@ def _create_optimisation_result_context(
     colony_management = get_colony()
     context = {"formset": formset, "wt_form": wt_form}
 
-    wt_plus_or_minus = wt_form.cleaned_data["wt_plus_or_minus"]
-    wt_plus_or_minus = (
-        WildtypeSymbol[wt_plus_or_minus] if wt_plus_or_minus != "" else None
-    )
-
     try:
         line_stats = colony_management.get_line_stats(
-            line_name, wt_plus_or_minus=wt_plus_or_minus
+            line_name, wt_plus_or_minus=wt_form.cleaned_data["wt_plus_or_minus"]
         )
     except ProcessingError as e:
         messages.error(request, str(e))
@@ -274,22 +268,14 @@ def _create_line_stats_context(
         Context dict for line statistics results
     """
     context = {"form": line_stats_form}
-    line_name = line_stats_form.cleaned_data["line"]
-    start_date = line_stats_form.cleaned_data["start_date"]
-    end_date = line_stats_form.cleaned_data["end_date"]
-
-    wt_plus_or_minus = line_stats_form.cleaned_data["wt_plus_or_minus"]
-    wt_plus_or_minus = (
-        WildtypeSymbol[wt_plus_or_minus] if wt_plus_or_minus != "" else None
-    )
-
     colony_management = get_colony()
+
     try:
         line_stats = colony_management.get_line_stats(
-            line_name=line_name,
-            start_date=start_date,
-            end_date=end_date,
-            wt_plus_or_minus=wt_plus_or_minus,
+            line_name=line_stats_form.cleaned_data["line"],
+            start_date=line_stats_form.cleaned_data["start_date"],
+            end_date=line_stats_form.cleaned_data["end_date"],
+            wt_plus_or_minus=line_stats_form.cleaned_data["wt_plus_or_minus"],
         )
     except ProcessingError as e:
         messages.error(request, str(e))

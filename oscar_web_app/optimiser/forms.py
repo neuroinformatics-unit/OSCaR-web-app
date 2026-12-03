@@ -12,6 +12,7 @@ from django.forms import formset_factory
 from django.forms.formsets import DELETION_FIELD_NAME
 from django.urls import reverse
 from django.utils import timezone
+from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 
 from .colony_management import get_colony
 
@@ -44,6 +45,18 @@ def _fetch_line_choices(*, return_ids: bool = True) -> list[tuple[int | str, str
             )
 
     return lines
+
+
+def _create_wt_selection_field():
+    """Create ChoiceField for selection of whether +/+ or -/- is WT"""
+
+    return forms.TypedChoiceField(
+        label="+/+ and -/-",
+        choices=[("", "filter all"), ("PLUS", "+/+ is WT"), ("MINUS", "-/- is WT")],
+        coerce=lambda value: WildtypeSymbol[value],
+        empty_value=None,
+        required=False,
+    )
 
 
 class LineForm(forms.Form):
@@ -90,12 +103,7 @@ class LineStatisticsForm(forms.Form):
         required=False,
         label="end date (optional)",
     )
-    wt_plus_or_minus = forms.ChoiceField(
-        label="+/+ and -/-",
-        choices=[(None, "filter all"), ("PLUS", "+/+ is WT"), ("MINUS", "-/- is WT")],
-        initial=None,
-        required=False,
-    )
+    wt_plus_or_minus = _create_wt_selection_field()
 
     def clean(self):
         """Error if end_date is before start_date."""
@@ -146,17 +154,14 @@ class WtPlusOrMinusForm(forms.Form):
     main genotype formset.
     """
 
-    wt_plus_or_minus = forms.ChoiceField(
-        label="+/+ and -/- :",
-        choices=[(None, "filter all"), ("PLUS", "+/+ is WT"), ("MINUS", "-/- is WT")],
-        initial=None,
-        required=False,
-    )
+    wt_plus_or_minus = _create_wt_selection_field()
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
         self.helper = FormHelper()
+
+        # Disable tags / csrf, as this will be placed inside an existing <form>
         self.helper.form_tag = False
         self.helper.disable_csrf = True
 
