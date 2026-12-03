@@ -240,6 +240,11 @@ class ColonyDev(ColonyManagement):
             "mutations": ["Mut-A", "Mut-B", "Mut-C"],
             "data_csv": "pyrat-data-3-mutations.csv",
         },
+        4: {
+            "name": "Line-no-animals",
+            "mutations": ["Mut-D"],
+            "data_csv": None,  # Simulates a line with no animals
+        },
     }
 
     def get_lines(self) -> list[pd.DataFrame]:
@@ -279,13 +284,16 @@ class ColonyDev(ColonyManagement):
             raise ValueError(msg)
 
         data_csv = self._line_id_to_details[selected_id]["data_csv"]
-        animal_df = pd.read_csv(
-            pooch_data_path(data_csv), parse_dates=["DOB"], date_format="%d/%m/%Y"
-        )
+        if data_csv is None:
+            animal_df = pd.DataFrame()
+        else:
+            animal_df = pd.read_csv(
+                pooch_data_path(data_csv), parse_dates=["DOB"], date_format="%d/%m/%Y"
+            )
 
-        if start_date is not None:
-            animal_df = animal_df[animal_df.DOB.dt.date >= start_date]
-        if end_date is not None:
-            animal_df = animal_df[animal_df.DOB.dt.date <= end_date]
+            if start_date is not None:
+                animal_df = animal_df[animal_df.DOB.dt.date >= start_date]
+            if end_date is not None:
+                animal_df = animal_df[animal_df.DOB.dt.date <= end_date]
 
         return self._calculate_line_stats(line_name, [animal_df], start_date, end_date)

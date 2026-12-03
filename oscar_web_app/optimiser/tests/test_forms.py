@@ -17,7 +17,13 @@ def test_line_form():
     line_form = LineForm()
     choices = dict(line_form.fields["line"].choices)  # type: ignore[attr-defined]
 
-    assert choices == {"": "--------", 1: "Line-A", 2: "Line-AB", 3: "Line-ABC"}
+    assert choices == {
+        "": "--------",
+        1: "Line-A",
+        2: "Line-AB",
+        3: "Line-ABC",
+        4: "Line-no-animals",
+    }
 
 
 @pytest.mark.parametrize(
@@ -62,6 +68,7 @@ def test_valid_line_stats_forms(mocker, form_data):
         "Line-A": "Line-A",
         "Line-AB": "Line-AB",
         "Line-ABC": "Line-ABC",
+        "Line-no-animals": "Line-no-animals",
     }
     assert sorted(line_stats_form.fields.keys()) == ["end_date", "line", "start_date"]
 

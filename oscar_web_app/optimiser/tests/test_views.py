@@ -1,10 +1,12 @@
 import math
+from datetime import date
 from http import HTTPStatus
 
 import pandas as pd
 import pytest
 from django.urls import reverse
 from oscar_colony.breeding_scheme import Genotype
+from oscar_colony.optimise.optimal_scheme_calculator import LineStatistics
 from oscar_colony.optimise.optimal_scheme_calculator import calculate_optimal_scheme
 from oscar_colony.optimise.surplus_summary import SexSplit
 from pytest_django.asserts import assertRedirects
@@ -351,6 +353,73 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
     assert response["HX-Retarget"] == "#genotype-form-container"
 
 
+@pytest.mark.parametrize(
+    ("line_id", "formset_params", "mocked_line_stats", "expected_msg"),
+    [
+        pytest.param(
+            4,
+            [
+                {
+                    "Mut-D": "WT",
+                    "count_type": "any_sex",
+                    "count_any_sex": 5,
+                    "count_males": 1,
+                    "count_females": 1,
+                }
+            ],
+            None,
+            "No animals found for chosen line",
+            id="No animals found for line",
+        ),
+        pytest.param(
+            1,
+            [
+                {
+                    "Mut-A": "WT",
+                    "count_type": "any_sex",
+                    "count_any_sex": 5,
+                    "count_males": 1,
+                    "count_females": 1,
+                }
+            ],
+            LineStatistics(line_name="Line-A", mutations=["Mut-A"]),
+            "Optimisation failed for this line / genotypes combination.",
+            id="Fails at optimisation step",
+        ),
+    ],
+)
+def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
+    mocker, logged_in_client, line_id, formset_params, mocked_line_stats, expected_msg
+):
+    """
+    Submitting a valid formset, which fails the optimisation calculations,
+    should show the results page with appropriate error messages.
+    """
+
+    if mocked_line_stats is not None:
+        mocker.patch(
+            "oscar_web_app.optimiser.colony_management.ColonyDev.get_line_stats",
+            return_value=mocked_line_stats,
+        )
+
+    formset_data = create_formset_data(formset_params)
+    response = logged_in_client.post(
+        reverse("optimiser:select_genotypes", args=[line_id]),
+        formset_data,
+    )
+    messages = [
+        (message.level_tag, str(message)) for message in response.context["messages"]
+    ]
+
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(
+        response=response,
+        template_name="optimiser/breeding_plan/optimisation_result.html",
+    )
+    assert isinstance(response.context["formset"], GenotypeFormSet)
+    assert messages == [("error", expected_msg)]
+
+
 def test_line_stats_get(logged_in_client):
     """Test line statistics form is shown on GET."""
 
@@ -381,6 +450,21 @@ def test_line_stats_get(logged_in_client):
             {"line": "Line-ABC", "start_date": "", "end_date": ""},
             id="3 mutations (no time restraint)",
         ),
+        pytest.param(
+            "Line-A",
+            {"line": "Line-A", "start_date": "2025-11-10", "end_date": ""},
+            id="1 mutation (start time restraint)",
+        ),
+        pytest.param(
+            "Line-A",
+            {"line": "Line-A", "start_date": "", "end_date": "2025-11-10"},
+            id="1 mutation (end time restraint)",
+        ),
+        pytest.param(
+            "Line-A",
+            {"line": "Line-A", "start_date": "2025-11-10", "end_date": "2025-12-15"},
+            id="1 mutation (start and end time restraint)",
+        ),
     ],
 )
 def test_line_stats_post(logged_in_client, line_name, form_data):
@@ -402,7 +486,20 @@ def test_line_stats_post(logged_in_client, line_name, form_data):
     )
 
     # Values should match those in the given line stats
-    line_stats = get_colony().get_line_stats(line_name)
+    start_date = (
+        date.fromisoformat(form_data["start_date"])
+        if form_data["start_date"] != ""
+        else None
+    )
+    end_date = (
+        date.fromisoformat(form_data["end_date"])
+        if form_data["end_date"] != ""
+        else None
+    )
+    line_stats = get_colony().get_line_stats(
+        line_name, start_date=start_date, end_date=end_date
+    )
+
     context = response.context
 
     # Line stats context
