@@ -500,9 +500,8 @@ def test_line_stats_post(logged_in_client, line_name, form_data):
         line_name, start_date=start_date, end_date=end_date
     )
 
-    context = response.context
-
     # Line stats context
+    context = response.context
     assert isinstance(context["form"], LineStatisticsForm)
     assert context["stats_total_n"] == line_stats.total_n_offspring
     assert context["stats_genotyped_n"] == line_stats.total_n_genotyped_offspring

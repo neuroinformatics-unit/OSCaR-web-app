@@ -74,7 +74,7 @@ def test_valid_line_stats_forms(mocker, form_data):
 
     # Check max date is set to expected date
     for field in ["start_date", "end_date"]:
-        line_stats_form.fields[field].widget.attrs["max"] = mocked_today
+        assert line_stats_form.fields[field].widget.attrs["max"] == mocked_today
 
 
 def test_invalid_line_stats_form():
