@@ -3,6 +3,8 @@ from datetime import date
 
 import pandas as pd
 import pytest
+from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
+from oscar_colony.historical_stats import Genotype
 from oscar_colony.historical_stats import LineStatistics
 
 from oscar_web_app.optimiser.colony_management import ColonyDev
@@ -191,6 +193,62 @@ def test_line_stats_no_animals(mocker, start_date, end_date, expected_msg):
         birth_date_from=start_date,
         birth_date_to=end_date,
     )
+
+
+@pytest.mark.parametrize(
+    ("wt_plus_or_minus", "expected_n", "expected_n_wt_hom", "expected_n_hom_wt"),
+    [
+        pytest.param(
+            None,
+            10,
+            0,
+            0,
+            id="Filter all +/+ and -/-",
+        ),
+        pytest.param(
+            WildtypeSymbol.PLUS,
+            14,
+            2,
+            0,
+            id="+/+ is wt",
+        ),
+        pytest.param(
+            WildtypeSymbol.MINUS,
+            14,
+            0,
+            2,
+            id="-/- is wt",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("colony_software_pyrat")
+def test_line_stats_wt_plus_minus(
+    mocker, wt_plus_or_minus, expected_n, expected_n_wt_hom, expected_n_hom_wt
+):
+    """Check the wt_plus_or_minus option is being submitted correctly."""
+
+    # This test data has 4 rows containing +/+ or -/- (either in offspring or parents).
+    # Two of the offspring are assigned as: +/+, -/-
+    animal_data = pd.read_csv(pooch_data_path("pyrat-data-forbidden-genotypes.csv"))
+    mocker.patch(
+        "oscar_web_app.optimiser.colony_management.get_pyrat_data",
+        return_value=[animal_data],
+    )
+
+    line_stats = get_colony().get_line_stats(
+        "Line-AB", wt_plus_or_minus=wt_plus_or_minus
+    )
+    wt_hom = (Genotype.WT, Genotype.HOM)
+    hom_wt = (Genotype.HOM, Genotype.WT)
+
+    assert line_stats.total_n_offspring == expected_n
+    for genotype, n in zip(
+        [wt_hom, hom_wt], [expected_n_wt_hom, expected_n_hom_wt], strict=True
+    ):
+        if n == 0:
+            assert genotype not in line_stats.total_n_offspring_per_genotype
+        else:
+            assert line_stats.total_n_offspring_per_genotype[genotype] == n
 
 
 @pytest.mark.parametrize(
