@@ -16,6 +16,7 @@ from oscar_web_app.optimiser.colony_management import get_colony
 from oscar_web_app.optimiser.forms import GenotypeFormSet
 from oscar_web_app.optimiser.forms import LineForm
 from oscar_web_app.optimiser.forms import LineStatisticsForm
+from oscar_web_app.optimiser.forms import WtPlusOrMinusForm
 from tests.helpers import convert_html_to_df
 from tests.helpers import create_formset_data
 
@@ -103,6 +104,8 @@ def test_select_genotypes_get(logged_in_client, line_id, mutations):
     )
 
     assert response.status_code == HTTPStatus.OK
+    assert isinstance(response.context["wt_form"], WtPlusOrMinusForm)
+
     formset = response.context["formset"]
     assert isinstance(formset, GenotypeFormSet)
     assert len(formset) == 1
@@ -140,11 +143,18 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
         response=response, template_name="optimiser/breeding_plan/genotype_section.html"
     )
     assert "formset" not in response.context
+    assert "wt_form" not in response.context
     assert messages == [("error", "No mutations found for chosen line")]
 
 
 @pytest.mark.parametrize(
-    ("line_id", "line_name", "formset_params", "required_n_per_genotype"),
+    (
+        "line_id",
+        "line_name",
+        "formset_params",
+        "wt_plus_or_minus",
+        "required_n_per_genotype",
+    ),
     [
         pytest.param(
             1,
@@ -165,6 +175,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 1,
                 },
             ],
+            "",
             {(Genotype.WT,): 5, (Genotype.HET,): 10},
             id="1 mutation (any sex)",
         ),
@@ -187,6 +198,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 32,
                 },
             ],
+            "",
             {
                 (Genotype.WT,): SexSplit(n_males=20, n_females=30),
                 (Genotype.HET,): SexSplit(n_males=14, n_females=32),
@@ -212,6 +224,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 32,
                 },
             ],
+            "",
             {(Genotype.WT,): 42, (Genotype.HET,): SexSplit(n_males=14, n_females=32)},
             id="1 mutation (mixed sex)",
         ),
@@ -236,6 +249,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 1,
                 },
             ],
+            "",
             {(Genotype.WT, Genotype.HET): 15, (Genotype.HOM, Genotype.HOM): 35},
             id="2 mutations (any sex)",
         ),
@@ -262,6 +276,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 1,
                 },
             ],
+            "",
             {
                 (Genotype.WT, Genotype.HET, Genotype.HOM): 23,
                 (Genotype.HOM, Genotype.WT, Genotype.HOM): 56,
@@ -270,16 +285,22 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
         ),
     ],
 )
-def test_select_genotypes_post(
-    logged_in_client, line_id, line_name, formset_params, required_n_per_genotype
+def test_select_genotypes_post(  # noqa: PLR0913, PLR0917
+    logged_in_client,
+    line_id,
+    line_name,
+    formset_params,
+    wt_plus_or_minus,
+    required_n_per_genotype,
 ):
     """
     Test submission of select genotypes form renders results page with
     correct context values.
     """
 
-    # Form params that are the same for all cases
     formset_data = create_formset_data(formset_params)
+    formset_data["wt_plus_or_minus"] = wt_plus_or_minus
+
     response = logged_in_client.post(
         reverse("optimiser:select_genotypes", args=[line_id]),
         formset_data,
@@ -292,7 +313,9 @@ def test_select_genotypes_post(
     )
 
     # Values should match those from the optimisation calculation
-    line_stats = get_colony().get_line_stats(line_name)
+    line_stats = get_colony().get_line_stats(
+        line_name, wt_plus_or_minus=wt_plus_or_minus
+    )
     breeding_schemes, surplus = calculate_optimal_scheme(
         required_n_per_genotype, line_stats=line_stats, default_litter_size=6
     )
@@ -300,6 +323,7 @@ def test_select_genotypes_post(
     # optimisation result context
     context = response.context
     assert isinstance(context["formset"], GenotypeFormSet)
+    assert isinstance(context["wt_form"], WtPlusOrMinusForm)
     assert context["total_n"] == round(surplus.total_n, 2)
     assert context["total_surplus"] == math.ceil(surplus.total_n_surplus)
     assert context["required_n"] == int(surplus.total_n - surplus.total_n_surplus)
@@ -346,7 +370,8 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
     assertTemplateUsed(
         response=response, template_name="optimiser/breeding_plan/genotype_section.html"
     )
-    assert "formset" in response.context
+    assert isinstance(response.context["formset"], GenotypeFormSet)
+    assert isinstance(response.context["wt_form"], WtPlusOrMinusForm)
     assert response.context["formset"].non_form_errors() == [
         "Please provide at least one genotype"
     ]
@@ -417,6 +442,7 @@ def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
         template_name="optimiser/breeding_plan/optimisation_result.html",
     )
     assert isinstance(response.context["formset"], GenotypeFormSet)
+    assert isinstance(response.context["wt_form"], WtPlusOrMinusForm)
     assert messages == [("error", expected_msg)]
 
 
