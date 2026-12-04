@@ -1,6 +1,7 @@
 from datetime import date
 
 import pytest
+from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 from pytest_django.asserts import assertFormError
 from pytest_django.asserts import assertFormSetError
 
@@ -8,6 +9,7 @@ from oscar_web_app.optimiser.forms import GenotypeForm
 from oscar_web_app.optimiser.forms import GenotypeFormSet
 from oscar_web_app.optimiser.forms import LineForm
 from oscar_web_app.optimiser.forms import LineStatisticsForm
+from oscar_web_app.optimiser.forms import WtPlusOrMinusForm
 from tests.helpers import create_formset_data
 
 
@@ -70,7 +72,12 @@ def test_valid_line_stats_forms(mocker, form_data):
         "Line-ABC": "Line-ABC",
         "Line-no-animals": "Line-no-animals",
     }
-    assert sorted(line_stats_form.fields.keys()) == ["end_date", "line", "start_date"]
+    assert sorted(line_stats_form.fields.keys()) == [
+        "end_date",
+        "line",
+        "start_date",
+        "wt_plus_or_minus",
+    ]
 
     # Check max date is set to expected date
     for field in ["start_date", "end_date"]:
@@ -86,6 +93,37 @@ def test_invalid_line_stats_form():
     assertFormError(
         form, field=None, errors=["End date cannot be before the start date."]
     )
+
+
+@pytest.mark.parametrize(
+    ("form_data", "expected_value"),
+    [
+        pytest.param(
+            {"wt_plus_or_minus": ""},
+            None,
+            id="Filter",
+        ),
+        pytest.param(
+            {"wt_plus_or_minus": "PLUS"},
+            WildtypeSymbol.PLUS,
+            id="+/+",
+        ),
+        pytest.param(
+            {"wt_plus_or_minus": "MINUS"},
+            WildtypeSymbol.MINUS,
+            id="-/-",
+        ),
+    ],
+)
+def test_wt_plus_or_minus_form(form_data, expected_value):
+    """Test WT choices are populated correctly and converted to WildtypeSymbol."""
+
+    wt_form = WtPlusOrMinusForm(form_data)
+    wt_choices = dict(wt_form.fields["wt_plus_or_minus"].choices)  # type: ignore[attr-defined]
+
+    assert wt_choices == {"": "filter all", "PLUS": "+/+ is WT", "MINUS": "-/- is WT"}
+    assert wt_form.is_valid()
+    assert wt_form.cleaned_data["wt_plus_or_minus"] == expected_value
 
 
 @pytest.mark.parametrize(
