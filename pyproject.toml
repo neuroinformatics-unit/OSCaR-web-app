@@ -74,7 +74,7 @@ docs = [
   "sphinx==9.2.0",
   "sphinx-autodoc-typehints==3.17.4",
   "sphinx-design==0.7.0",
-  "sphinx-sitemap==2.9.0"
+  "sphinx-sitemap==2.9.0",
 ]
 
 [tool.setuptools]
