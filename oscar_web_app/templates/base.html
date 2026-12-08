@@ -55,13 +55,13 @@
     {% block body %}
       <div class="d-flex">
         <div class="offcanvas-xl offcanvas-start bg-primary align-self-start sticky-xl-top vh-100 px-5 border-end border-light"
-              tabindex="-1"
-              id="sidebar"
-              aria-label="Sidebar">
+             tabindex="-1"
+             id="sidebar"
+             aria-label="Sidebar">
           <div class="offcanvas-header">
             <img src="{% static 'images/oscar-logo.svg' %}"
-                  alt="OSCaR logo"
-                  height="50" />
+                 alt="OSCaR logo"
+                 height="50" />
             <button type="button"
                     class="btn-close ms-auto"
                     data-bs-dismiss="offcanvas"
@@ -70,21 +70,21 @@
           </div>
           <nav class="offcanvas-body flex-column px-0 pt-3">
             <img src="{% static 'images/oscar-logo.svg' %}"
-                  alt="OSCaR logo"
-                  height="50"
-                  class="d-none d-xl-block my-3" />
+                 alt="OSCaR logo"
+                 height="50"
+                 class="d-none d-xl-block my-3" />
             <ul class="nav flex-column">
               <li class="nav-item active">
                 <a class="nav-link link-dark fs-5"
-                    href="{% url 'optimiser:select_line' %}">Breeding Plan<span class="visually-hidden">(current)</span></a>
+                   href="{% url 'optimiser:select_line' %}">Breeding Plan<span class="visually-hidden">(current)</span></a>
               </li>
               <li class="nav-item border-top border-secondary">
                 <a class="nav-link link-dark fs-5"
-                    href="{% url 'optimiser:line_stats' %}">Historical Data and Statistics</a>
+                   href="{% url 'optimiser:line_stats' %}">Historical Data and Statistics</a>
               </li>
               <li class="nav-item border-top border-secondary">
                 <a class="nav-link link-dark fs-5"
-                    href="{% url 'optimiser:validation' %}">Validation</a>
+                   href="{% url 'optimiser:validation' %}">Validation</a>
               </li>
               <li class="nav-item border-top border-secondary">
                 <a class="nav-link link-dark fs-5" href="{% url 'optimiser:rules' %}">Rules Hierarchy</a>
@@ -93,7 +93,7 @@
                 <li class="nav-item">
                   {# URL provided by django-allauth/account/urls.py #}
                   <a class="nav-link link-dark fs-5 border-top border-secondary"
-                      href="{% url 'account_logout' %}">{% translate "Sign Out" %}</a>
+                     href="{% url 'account_logout' %}">{% translate "Sign Out" %}</a>
                 </li>
               {% endif %}
             </ul>
