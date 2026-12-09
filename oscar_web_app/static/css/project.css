@@ -1,5 +1,32 @@
 /* These styles are generated from project.scss. */
 
+:root {
+  --bs-primary: #6cbf5b;
+  --bs-primary-rgb: 108, 191, 91;
+  --bs-secondary: #1e3a5f;
+  --bs-secondary-rgb: 30, 58, 95
+}
+
+.btn-primary {
+    --bs-btn-bg: var(--bs-primary);
+    --bs-btn-border-color: var(--bs-primary);
+    --bs-btn-hover-bg: #4D9E3D;
+    --bs-btn-hover-border-color: #489339;
+    --bs-btn-active-bg: #489339;
+    --bs-btn-active-border-color: #489339;
+    --bs-btn-color: #000000;
+    --bs-btn-hover-color: #000000;
+    --bs-btn-disabled-bg: #6c757d;
+    --bs-btn-disabled-border-color: #6c757d;
+}
+
+.btn-secondary {
+    --bs-btn-bg: var(--bs-secondary);
+    --bs-btn-border-color: var(--bs-secondary);
+    --bs-btn-hover-bg: #112137;
+    --bs-btn-hover-border-color: #182f4e;
+}
+
 .alert-debug {
   color: black;
   background-color: white;
@@ -16,6 +43,24 @@
     display: none;
 }
 
+h1 {
+  font-size: 1.5rem;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+h3 {
+  font-size: 1rem;
+}
+
+.logo-img {
+  width: 100%;
+  max-width: 400px;
+  height: auto;
+}
+
 .errorlist, .alert-block.alert-danger ul {
     list-style: none;
     margin: 0;
@@ -27,7 +72,33 @@
   display: none;
 }
 
+.nav-link:hover {
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+.border-lg-right {
+  border-right: 0;
+}
+
+@media (min-width: 992px) {
+  .border-lg-right {
+    border-right: 1px solid var(--bs-secondary);
+  }
+}
+
+.genotype-form .form-label {
+  text-wrap: nowrap;
+}
+
 .genotype-form:has(select[name$='-count_type'] option[value="any_sex"]:checked) .count-specific-sex,
 .genotype-form:has(select[name$='-count_type'] option[value="specific_sex"]:checked) .count-any-sex {
     display: none;
+}
+
+.htmx-indicator {
+    opacity: 0;
+}
+
+.panel-with-spinner {
+  min-height: 150px;
 }

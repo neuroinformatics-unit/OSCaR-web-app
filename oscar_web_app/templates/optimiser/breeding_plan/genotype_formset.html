@@ -1,11 +1,12 @@
-{% extends "base.html" %}
-
 {% load crispy_forms_tags %}
 
-{% block title %}Select genotypes{% endblock title %}
-{% block content %}
-  <h1 class="mt-4 mb-5">Select genotypes</h1>
-  <form action="" method="post">
+{% if formset %}
+  <form action=""
+        method="post"
+        hx-post="{{ request.path }}"
+        hx-target="#results-container"
+        hx-indicator="#results-spinner"
+        hx-disabled-elt=".btn, .form-select, .form-control">
     {% csrf_token %}
     {{ formset.management_form }}
     {% comment %} Display any formset errors {% endcomment %}
@@ -21,14 +22,14 @@
     </div>
     {% comment %} Buttons to interact with the formset {% endcomment %}
     <button type="button" id="add-genotype" class="btn btn-secondary d-block">Add Genotype</button>
-    <div class="d-flex justify-content-center gap-2">
-      <a href="{% url 'optimiser:select_line' %}"
-         class="btn btn-secondary px-5">Back</a>
-      <input type="submit" value="Next" class="btn btn-primary px-5" />
+    <div class="d-flex justify-content-center">
+      <input type="submit"
+             value="OSCaR Calculation"
+             class="btn btn-primary px-5 mt-2" />
     </div>
     {% comment %} Hidden empty form, used via js for adding new rows {% endcomment %}
     <template id="empty-form">
       {% crispy formset.empty_form %}
     </template>
   </form>
-{% endblock content %}
+{% endif %}

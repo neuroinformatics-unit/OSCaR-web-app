@@ -1,8 +1,6 @@
 from crispy_forms.bootstrap import StrictButton
 from crispy_forms.helper import FormHelper
-from crispy_forms.layout import HTML
 from crispy_forms.layout import Column
-from crispy_forms.layout import Div
 from crispy_forms.layout import Layout
 from crispy_forms.layout import Row
 from crispy_forms.layout import Submit
@@ -11,20 +9,37 @@ from django.core.exceptions import ValidationError
 from django.forms import BaseFormSet
 from django.forms import formset_factory
 from django.forms.formsets import DELETION_FIELD_NAME
+from django.urls import reverse
+from django.utils import timezone
 
 from .colony_management import get_colony
 
 
-def _fetch_line_choices():
-    """Fetch available line choices to populate dropdown menu"""
+def _fetch_line_choices(*, return_ids: bool = True) -> list[tuple[int | str, str]]:
+    """Fetch available line choices to populate dropdown menu
+
+    Parameters
+    ----------
+    return_ids : bool, optional
+        When true, return the line ids as the values. Otherwise, return
+        line names.
+
+    Returns
+    -------
+    list[tuple[int | str, str]
+        A list of (returned_value, displayed_value) pairs
+    """
 
     # Start with an empty default choice
-    lines = [("", "--------")]
+    lines: list[tuple[int | str, str]] = [("", "--------")]
 
     for line_df in get_colony().get_lines():
         if not line_df.empty:
             lines.extend(
-                [(row.id, row.name) for row in line_df.itertuples(index=False)]
+                [
+                    (row.id, row.name) if return_ids else (row.name, row.name)
+                    for row in line_df.itertuples(index=False)
+                ]
             )
 
     return lines
@@ -35,24 +50,85 @@ class LineForm(forms.Form):
 
     line = forms.ChoiceField(
         label="Line name",
-        choices=_fetch_line_choices,
-        required=True,
+        choices=_fetch_line_choices(return_ids=True),
+        required=False,  # Allows the blank option --- to be re-selected without error
     )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["line"].widget.attrs.update(
+            {
+                "hx-post": reverse("optimiser:select_line"),
+                "hx-target": "#genotype-form-container",
+                "hx-indicator": "#genotypes-spinner",
+                "hx-disabled-elt": ".btn, .form-select, .form-control",
+            }
+        )
         self.helper = FormHelper()
         self.helper.layout = Layout(
-            Div(Column("line", css_class="col-md-7 mx-auto")),
-            Div(
-                HTML(
-                    """
-                    <a href="{% url 'home' %}" class="btn btn-secondary px-5">Back</a>
-                    """
+            Column("line", css_class="mx-auto"),
+        )
+
+
+class LineStatisticsForm(forms.Form):
+    """Form to select line and date range for calculating historical statistics."""
+
+    line = forms.ChoiceField(
+        label="Line name",
+        choices=_fetch_line_choices(return_ids=False),
+        required=True,
+    )
+
+    start_date = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        required=False,
+        label="start date (optional)",
+    )
+    end_date = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        required=False,
+        label="end date (optional)",
+    )
+
+    def clean(self):
+        """Error if end_date is before start_date."""
+
+        cleaned_data = super().clean()
+        if cleaned_data is None:
+            return
+
+        start_date = cleaned_data.get("start_date")
+        end_date = cleaned_data.get("end_date")
+        if start_date and end_date and end_date < start_date:
+            msg = "End date cannot be before the start date."
+            raise ValidationError(msg)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        date_fields = ["start_date", "end_date"]
+        today = timezone.localdate()
+        for field in date_fields:
+            self.fields[field].widget.attrs["max"] = today
+
+        self.helper = FormHelper()
+        self.helper.attrs = {
+            "hx-post": reverse("optimiser:line_stats"),
+            "hx-target": "#line-stats-results-container",
+            "hx-indicator": "#line-stats-results-spinner",
+            "hx-disabled-elt": ".btn, .form-select, .form-control",
+        }
+        self.helper.layout = Layout(
+            Row(
+                Column("line", css_class="col-md-4"),
+                Column("start_date", css_class="col-xxl-2 col-md-3 col-6"),
+                Column("end_date", css_class="col-xxl-2 col-md-3 col-6"),
+                Column(
+                    Submit("submit", "Calculate", css_class="btn btn-primary mb-3"),
+                    css_class="col-auto",
                 ),
-                Submit("submit", "Next", css_class="btn btn-primary px-5"),
-                css_class="d-flex justify-content-center gap-2",
-            ),
+                css_class="justify-content-center align-items-end",
+            )
         )
 
 
@@ -113,12 +189,10 @@ class GenotypeForm(forms.Form):
         self.helper.layout = Layout(
             Row(
                 *(Column(name) for name in self.mutation_names),
-                Column("count_type", css_class="col-xl-2 col-md-3"),
-                Column("count_any_sex", css_class="col-xl-2 col-md-4 count-any-sex"),
-                Column("count_males", css_class="col-xl-1 col-md-2 count-specific-sex"),
-                Column(
-                    "count_females", css_class="col-xl-1 col-md-2 count-specific-sex"
-                ),
+                Column("count_type", css_class="col-auto"),
+                Column("count_any_sex", css_class="col-md-4 count-any-sex"),
+                Column("count_males", css_class="col-md-2 count-specific-sex"),
+                Column("count_females", css_class="col-md-2 count-specific-sex"),
                 Column(
                     StrictButton(
                         "X",
@@ -128,7 +202,7 @@ class GenotypeForm(forms.Form):
                     css_class="col-md-1 mb-3 d-flex align-items-end",
                 ),
                 Column("DELETE", css_class="d-none"),  # Hide django's deletion checkbox
-                css_class="genotype-form bg-light rounded-4 p-1 my-2",
+                css_class="genotype-form bg-light p-1 my-2",
             )
         )
 
