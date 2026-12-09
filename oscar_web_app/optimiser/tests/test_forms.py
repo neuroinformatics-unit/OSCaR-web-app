@@ -24,7 +24,8 @@ def test_line_form():
         1: "Line-A",
         2: "Line-AB",
         3: "Line-ABC",
-        4: "Line-no-animals",
+        4: "Line-with-plus-minus",
+        5: "Line-no-animals",
     }
 
 
@@ -70,6 +71,7 @@ def test_valid_line_stats_forms(mocker, form_data):
         "Line-A": "Line-A",
         "Line-AB": "Line-AB",
         "Line-ABC": "Line-ABC",
+        "Line-with-plus-minus": "Line-with-plus-minus",
         "Line-no-animals": "Line-no-animals",
     }
     assert sorted(line_stats_form.fields.keys()) == [

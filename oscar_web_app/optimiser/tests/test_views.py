@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 from django.urls import reverse
 from oscar_colony.breeding_scheme import Genotype
+from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 from oscar_colony.optimise.optimal_scheme_calculator import LineStatistics
 from oscar_colony.optimise.optimal_scheme_calculator import calculate_optimal_scheme
 from oscar_colony.optimise.surplus_summary import SexSplit
@@ -283,6 +284,40 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
             },
             id="3 mutations (any sex)",
         ),
+        pytest.param(
+            4,
+            "Line-with-plus-minus",
+            [
+                {
+                    "Mut-A": "WT",
+                    "Mut-B": "HET",
+                    "count_type": "any_sex",
+                    "count_any_sex": 15,
+                    "count_males": 1,
+                    "count_females": 1,
+                },
+            ],
+            "PLUS",
+            {(Genotype.WT, Genotype.HET): 15},
+            id="1 mutation (+/+ is WT)",
+        ),
+        pytest.param(
+            4,
+            "Line-with-plus-minus",
+            [
+                {
+                    "Mut-A": "WT",
+                    "Mut-B": "HET",
+                    "count_type": "any_sex",
+                    "count_any_sex": 15,
+                    "count_males": 1,
+                    "count_females": 1,
+                },
+            ],
+            "MINUS",
+            {(Genotype.WT, Genotype.HET): 15},
+            id="1 mutation (-/- is WT)",
+        ),
     ],
 )
 def test_select_genotypes_post(  # noqa: PLR0913, PLR0917
@@ -313,9 +348,8 @@ def test_select_genotypes_post(  # noqa: PLR0913, PLR0917
     )
 
     # Values should match those from the optimisation calculation
-    line_stats = get_colony().get_line_stats(
-        line_name, wt_plus_or_minus=wt_plus_or_minus
-    )
+    wt_symbol = WildtypeSymbol[wt_plus_or_minus] if wt_plus_or_minus != "" else None
+    line_stats = get_colony().get_line_stats(line_name, wt_plus_or_minus=wt_symbol)
     breeding_schemes, surplus = calculate_optimal_scheme(
         required_n_per_genotype, line_stats=line_stats, default_litter_size=6
     )
@@ -382,7 +416,7 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
     ("line_id", "formset_params", "mocked_line_stats", "expected_msg"),
     [
         pytest.param(
-            4,
+            5,
             [
                 {
                     "Mut-D": "WT",
