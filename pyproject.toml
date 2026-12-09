@@ -37,7 +37,7 @@ dependencies = [
   "pooch==1.9.0",
   "psycopg[binary]==3.3.4; platform_system=='Windows'",
   "psycopg[c]==3.3.4; platform_system!='Windows'",
-  "python-slugify==8.0.4",
+  "python-slugify==9.2.0",
   "redis==8.1.0",
   "whitenoise==6.12.0",
 ]
