@@ -252,7 +252,7 @@ class ColonyDev(ColonyManagement):
     For development, this class returns fake colony data.
     """
 
-    _line_id_to_dataset: dict[int, dict[str, DevDataset]] = {
+    _line_id_to_dataset: dict[int, DevDataset] = {
         1: DevDataset(
             name="Line-A",
             display_name="Line-A",
@@ -321,7 +321,7 @@ class ColonyDev(ColonyManagement):
                 selected_name = dataset.name
                 break
 
-        if selected_id is None:
+        if (selected_id is None) or (selected_name is None):
             msg = f"line stats not found for line name: {line_name}"
             raise ValueError(msg)
 
