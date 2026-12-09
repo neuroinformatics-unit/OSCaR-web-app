@@ -645,7 +645,12 @@ def test_line_stats_post_invalid_form(logged_in_client):
     """
 
     # Invalid form - end_date is before start_date
-    form_data = {"line": "Line-A", "start_date": "2022-08-30", "end_date": "2000-10-20"}
+    form_data = {
+        "line": "Line-A",
+        "start_date": "2022-08-30",
+        "end_date": "2000-10-20",
+        "wt_plus_or_minus": "",
+    }
 
     response = logged_in_client.post(
         reverse("optimiser:line_stats"),
@@ -670,7 +675,12 @@ def test_line_stats_post_processing_errors(logged_in_client):
     """
 
     # There are no animals in the dev data after 2030
-    form_data = {"line": "Line-A", "start_date": "2030-05-20", "end_date": ""}
+    form_data = {
+        "line": "Line-A",
+        "start_date": "2030-05-20",
+        "end_date": "",
+        "wt_plus_or_minus": "",
+    }
 
     response = logged_in_client.post(
         reverse("optimiser:line_stats"),

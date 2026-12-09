@@ -33,19 +33,39 @@ def test_line_form():
     "form_data",
     [
         pytest.param(
-            {"line": "Line-A", "start_date": "", "end_date": ""},
+            {
+                "line": "Line-A",
+                "start_date": "",
+                "end_date": "",
+                "wt_plus_or_minus": "",
+            },
             id="No date limits",
         ),
         pytest.param(
-            {"line": "Line-A", "start_date": "2000-08-20", "end_date": ""},
+            {
+                "line": "Line-A",
+                "start_date": "2000-08-20",
+                "end_date": "",
+                "wt_plus_or_minus": "PLUS",
+            },
             id="Only start date limit",
         ),
         pytest.param(
-            {"line": "Line-A", "start_date": "", "end_date": "2000-08-20"},
+            {
+                "line": "Line-A",
+                "start_date": "",
+                "end_date": "2000-08-20",
+                "wt_plus_or_minus": "MINUS",
+            },
             id="Only end date limit",
         ),
         pytest.param(
-            {"line": "Line-A", "start_date": "1999-09-10", "end_date": "2000-08-20"},
+            {
+                "line": "Line-A",
+                "start_date": "1999-09-10",
+                "end_date": "2000-08-20",
+                "wt_plus_or_minus": "",
+            },
             id="Start and end date limit",
         ),
     ],
@@ -89,7 +109,12 @@ def test_valid_line_stats_forms(mocker, form_data):
 def test_invalid_line_stats_form():
     """Check a form with end_date before start_date fails validation."""
 
-    form_data = {"line": "Line-A", "start_date": "2022-08-30", "end_date": "2000-10-20"}
+    form_data = {
+        "line": "Line-A",
+        "start_date": "2022-08-30",
+        "end_date": "2000-10-20",
+        "wt_plus_or_minus": "",
+    }
 
     form = LineStatisticsForm(form_data)
     assertFormError(
