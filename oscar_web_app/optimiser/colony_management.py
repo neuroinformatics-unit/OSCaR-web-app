@@ -1,8 +1,9 @@
 from abc import ABC
 from abc import abstractmethod
+from dataclasses import dataclass
+from dataclasses import field
 from enum import StrEnum
 from typing import TYPE_CHECKING
-from typing import Any
 
 import pandas as pd
 from django.conf import settings
@@ -232,51 +233,76 @@ class ColonyPyRAT(ColonyManagement):
         )
 
 
+@dataclass
+class DevDataset:
+    """Information needed for a fake dev dataset."""
+
+    # name of line in csv files
+    name: str = ""
+    # name of line to display in UI
+    display_name: str = ""
+    # mutations that appear in csv files
+    mutations: list[str] = field(default_factory=list)
+    # name of csv file to fetch with pooch
+    data_csv: str | None = None
+
+
 class ColonyDev(ColonyManagement):
     """
     For development, this class returns fake colony data.
     """
 
-    _line_id_to_details: dict[int, dict[str, Any]] = {
-        1: {
-            "name": "Line-A",
-            "mutations": ["Mut-A"],
-            "data_csv": "pyrat-data-1-mutation.csv",
-        },
-        2: {
-            "name": "Line-AB",
-            "mutations": ["Mut-A", "Mut-B"],
-            "data_csv": "pyrat-data-2-mutations.csv",
-        },
-        3: {
-            "name": "Line-ABC",
-            "mutations": ["Mut-A", "Mut-B", "Mut-C"],
-            "data_csv": "pyrat-data-3-mutations.csv",
-        },
-        4: {
-            "name": "Line-no-animals",
-            "mutations": ["Mut-D"],
-            "data_csv": None,  # Simulates a line with no animals
-        },
+    _line_id_to_dataset: dict[int, dict[str, DevDataset]] = {
+        1: DevDataset(
+            name="Line-A",
+            display_name="Line-A",
+            mutations=["Mut-A"],
+            data_csv="pyrat-data-1-mutation.csv",
+        ),
+        2: DevDataset(
+            name="Line-AB",
+            display_name="Line-AB",
+            mutations=["Mut-A", "Mut-B"],
+            data_csv="pyrat-data-2-mutations.csv",
+        ),
+        3: DevDataset(
+            name="Line-ABC",
+            display_name="Line-ABC",
+            mutations=["Mut-A", "Mut-B", "Mut-C"],
+            data_csv="pyrat-data-3-mutations.csv",
+        ),
+        4: DevDataset(
+            name="Line-AB",
+            display_name="Line-with-plus-minus",
+            mutations=["Mut-A", "Mut-B"],
+            # csv file with +/+ and -/- entries
+            data_csv="pyrat-data-forbidden-genotypes.csv",
+        ),
+        5: DevDataset(
+            name="Line-no-animals",
+            display_name="Line-no-animals",
+            mutations=["Mut-D"],
+            data_csv=None,  # Simulates a line with no animals
+        ),
     }
 
     def get_lines(self) -> list[pd.DataFrame]:
         """Get names and ids of available lines"""
 
         columns: dict[str, list[str | int]] = {"name": [], "id": []}
-        for line_id, line_details in self._line_id_to_details.items():
-            columns["name"].append(line_details["name"])
+        for line_id, dataset in self._line_id_to_dataset.items():
+            columns["name"].append(dataset.display_name)
             columns["id"].append(line_id)
 
         return [pd.DataFrame(columns)]
 
     def get_line_name(self, line_id: int) -> str:
-        return self._line_id_to_details[line_id]["name"]
+        return self._line_id_to_dataset[line_id].display_name
 
     def get_line_mutations(self, line_id: int) -> list[str]:
         """Get names of mutations for the given line"""
 
-        return self._line_id_to_details[line_id]["mutations"]
+        return self._line_id_to_dataset[line_id].mutations
 
     def get_line_stats(
         self,
@@ -288,16 +314,18 @@ class ColonyDev(ColonyManagement):
         """Get historical stats for the given line"""
 
         selected_id = None
-        for line_id, line_details in self._line_id_to_details.items():
-            if line_details["name"] == line_name:
+        selected_name = None
+        for line_id, dataset in self._line_id_to_dataset.items():
+            if dataset.display_name == line_name:
                 selected_id = line_id
+                selected_name = dataset.name
                 break
 
         if selected_id is None:
             msg = f"line stats not found for line name: {line_name}"
             raise ValueError(msg)
 
-        data_csv = self._line_id_to_details[selected_id]["data_csv"]
+        data_csv = self._line_id_to_dataset[selected_id].data_csv
         if data_csv is None:
             animal_df = pd.DataFrame()
         else:
@@ -311,7 +339,7 @@ class ColonyDev(ColonyManagement):
                 animal_df = animal_df[animal_df.DOB.dt.date <= end_date]
 
         return self._calculate_line_stats(
-            line_name,
+            selected_name,
             [animal_df],
             start_date=start_date,
             end_date=end_date,
