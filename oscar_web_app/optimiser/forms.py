@@ -138,12 +138,14 @@ class LineStatisticsForm(forms.Form):
                 Column("line", css_class="col-md-4"),
                 Column("start_date", css_class="col-xxl-2 col-md-3 col-6"),
                 Column("end_date", css_class="col-xxl-2 col-md-3 col-6"),
-                Column("wt_plus_or_minus", css_class="col-auto"),
+                # wt_plus_or_minus and submit are wrapped in one column, so
+                # they wrap to a new row together
                 Column(
+                    "wt_plus_or_minus",
                     Submit("submit", "Calculate", css_class="btn btn-primary mb-3"),
-                    css_class="col-auto",
+                    css_class="col-auto gap-3 d-flex align-items-end",
                 ),
-                css_class="justify-content-center align-items-end",
+                css_class="justify-content-center align-items-end gx-3",
             )
         )
 
