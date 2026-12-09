@@ -299,7 +299,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
             ],
             "PLUS",
             {(Genotype.WT, Genotype.HET): 15},
-            id="1 mutation (+/+ is WT)",
+            id="2 mutations (+/+ is WT)",
         ),
         pytest.param(
             4,
@@ -316,7 +316,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
             ],
             "MINUS",
             {(Genotype.WT, Genotype.HET): 15},
-            id="1 mutation (-/- is WT)",
+            id="2 mutations (-/- is WT)",
         ),
     ],
 )
@@ -493,47 +493,88 @@ def test_line_stats_get(logged_in_client):
 
 
 @pytest.mark.parametrize(
-    ("line_name", "form_data"),
+    "form_data",
     [
         pytest.param(
-            "Line-A",
-            {"line": "Line-A", "start_date": "", "end_date": ""},
+            {
+                "line": "Line-A",
+                "start_date": "",
+                "end_date": "",
+                "wt_plus_or_minus": "",
+            },
             id="1 mutation (no time restraint)",
         ),
         pytest.param(
-            "Line-AB",
-            {"line": "Line-AB", "start_date": "", "end_date": ""},
+            {
+                "line": "Line-AB",
+                "start_date": "",
+                "end_date": "",
+                "wt_plus_or_minus": "",
+            },
             id="2 mutations (no time restraint)",
         ),
         pytest.param(
-            "Line-ABC",
-            {"line": "Line-ABC", "start_date": "", "end_date": ""},
+            {
+                "line": "Line-ABC",
+                "start_date": "",
+                "end_date": "",
+                "wt_plus_or_minus": "",
+            },
             id="3 mutations (no time restraint)",
         ),
         pytest.param(
-            "Line-A",
-            {"line": "Line-A", "start_date": "2025-11-10", "end_date": ""},
+            {
+                "line": "Line-A",
+                "start_date": "2025-11-10",
+                "end_date": "",
+                "wt_plus_or_minus": "",
+            },
             id="1 mutation (start time restraint)",
         ),
         pytest.param(
-            "Line-A",
-            {"line": "Line-A", "start_date": "", "end_date": "2025-11-10"},
+            {
+                "line": "Line-A",
+                "start_date": "",
+                "end_date": "2025-11-10",
+                "wt_plus_or_minus": "",
+            },
             id="1 mutation (end time restraint)",
         ),
         pytest.param(
-            "Line-A",
-            {"line": "Line-A", "start_date": "2025-11-10", "end_date": "2025-12-15"},
+            {
+                "line": "Line-A",
+                "start_date": "2025-11-10",
+                "end_date": "2025-12-15",
+                "wt_plus_or_minus": "",
+            },
             id="1 mutation (start and end time restraint)",
+        ),
+        pytest.param(
+            {
+                "line": "Line-with-plus-minus",
+                "start_date": "",
+                "end_date": "",
+                "wt_plus_or_minus": "PLUS",
+            },
+            id="2 mutation (+/+ is WT)",
+        ),
+        pytest.param(
+            {
+                "line": "Line-with-plus-minus",
+                "start_date": "",
+                "end_date": "",
+                "wt_plus_or_minus": "MINUS",
+            },
+            id="2 mutation (-/- is WT)",
         ),
     ],
 )
-def test_line_stats_post(logged_in_client, line_name, form_data):
+def test_line_stats_post(logged_in_client, form_data):
     """
     Test submission of line statistics form renders results page with
     correct context values.
     """
 
-    # Form params that are the same for all cases
     response = logged_in_client.post(
         reverse("optimiser:line_stats"),
         form_data,
@@ -556,8 +597,17 @@ def test_line_stats_post(logged_in_client, line_name, form_data):
         if form_data["end_date"] != ""
         else None
     )
+    wt_symbol = (
+        WildtypeSymbol[form_data["wt_plus_or_minus"]]
+        if form_data["wt_plus_or_minus"] != ""
+        else None
+    )
+
     line_stats = get_colony().get_line_stats(
-        line_name, start_date=start_date, end_date=end_date
+        form_data["line"],
+        start_date=start_date,
+        end_date=end_date,
+        wt_plus_or_minus=wt_symbol,
     )
 
     # Line stats context
