@@ -136,8 +136,8 @@ class LineStatisticsForm(forms.Form):
         self.helper.layout = Layout(
             Row(
                 Column("line", css_class="col-md-4"),
-                Column("start_date", css_class="col-auto"),
-                Column("end_date", css_class="col-auto"),
+                Column("start_date", css_class="col-xxl-2 col-md-3 col-6"),
+                Column("end_date", css_class="col-xxl-2 col-md-3 col-6"),
                 Column("wt_plus_or_minus", css_class="col-auto"),
                 Column(
                     Submit("submit", "Calculate", css_class="btn btn-primary mb-3"),
