@@ -17,7 +17,7 @@ from oscar_web_app.optimiser.colony_management import get_colony
 from oscar_web_app.optimiser.forms import GenotypeFormSet
 from oscar_web_app.optimiser.forms import LineForm
 from oscar_web_app.optimiser.forms import LineStatisticsForm
-from oscar_web_app.optimiser.forms import WtPlusOrMinusForm
+from oscar_web_app.optimiser.forms import OptimisationSettingsForm
 from tests.helpers import convert_html_to_df
 from tests.helpers import create_formset_data
 
@@ -105,7 +105,7 @@ def test_select_genotypes_get(logged_in_client, line_id, mutations):
     )
 
     assert response.status_code == HTTPStatus.OK
-    assert isinstance(response.context["wt_form"], WtPlusOrMinusForm)
+    assert isinstance(response.context["settings_form"], OptimisationSettingsForm)
 
     formset = response.context["formset"]
     assert isinstance(formset, GenotypeFormSet)
@@ -357,7 +357,7 @@ def test_select_genotypes_post(  # noqa: PLR0913, PLR0917
     # optimisation result context
     context = response.context
     assert isinstance(context["formset"], GenotypeFormSet)
-    assert isinstance(context["wt_form"], WtPlusOrMinusForm)
+    assert isinstance(context["settings_form"], OptimisationSettingsForm)
     assert context["total_n"] == round(surplus.total_n, 2)
     assert context["total_surplus"] == math.ceil(surplus.total_n_surplus)
     assert context["required_n"] == int(surplus.total_n - surplus.total_n_surplus)
@@ -405,7 +405,7 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
         response=response, template_name="optimiser/breeding_plan/genotype_section.html"
     )
     assert isinstance(response.context["formset"], GenotypeFormSet)
-    assert isinstance(response.context["wt_form"], WtPlusOrMinusForm)
+    assert isinstance(response.context["settings_form"], OptimisationSettingsForm)
     assert response.context["formset"].non_form_errors() == [
         "Please provide at least one genotype"
     ]
@@ -476,7 +476,7 @@ def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
         template_name="optimiser/breeding_plan/optimisation_result.html",
     )
     assert isinstance(response.context["formset"], GenotypeFormSet)
-    assert isinstance(response.context["wt_form"], WtPlusOrMinusForm)
+    assert isinstance(response.context["settings_form"], OptimisationSettingsForm)
     assert messages == [("error", expected_msg)]
 
 
