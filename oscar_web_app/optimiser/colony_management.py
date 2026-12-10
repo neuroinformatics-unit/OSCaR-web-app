@@ -17,6 +17,7 @@ from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 from oscar_colony.colony_management.pyrat.standardise import standardise_pyrat_csv
 from oscar_colony.historical_stats import LineStatistics
 from oscar_colony.historical_stats import calculate_historical_stats_for_line
+from oscar_colony.optimise.breeding_timeline import calculate_breeding_timeline
 from oscar_colony.optimise.optimal_scheme_calculator import SurplusSummary
 from oscar_colony.optimise.optimal_scheme_calculator import calculate_optimal_scheme
 from oscar_colony.optimise.surplus_summary import SexSplit
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
     from django.forms import BaseFormSet
 
     from oscar_web_app.optimiser.forms import GenotypeForm
+    from oscar_web_app.optimiser.forms import OptimisationSettingsForm
 
 
 class ProcessingError(Exception):
@@ -188,6 +190,38 @@ class ColonyManagement(ABC):
             raise ProcessingError(msg) from exc
 
         return breeding_schemes, surplus
+
+    def calculate_timeline(
+        self, settings_form: OptimisationSettingsForm
+    ) -> tuple[date, date]:
+        """Calculate the timeline for this optimisation result.
+
+        Parameters
+        ----------
+        settings_form : OptimisationSettingsForm
+            The completed optimisation settings form.
+
+        Returns
+        -------
+        tuple[date, date]
+            The date to pair the parents, and the date the animals reach
+            target_age_days.
+        """
+
+        try:
+            start_date, end_date = calculate_breeding_timeline(
+                target_age_days=settings_form.cleaned_data["target_age_days"],
+                target_date=settings_form.cleaned_data["target_date"],
+            )
+        except ValueError:
+            # If the timeline can't be achieved with the target date,
+            # re-run it assuming stating asap
+            start_date, end_date = calculate_breeding_timeline(
+                target_age_days=settings_form.cleaned_data["target_age_days"],
+                target_date=None,
+            )
+
+        return start_date, end_date
 
 
 class ColonyPyRAT(ColonyManagement):

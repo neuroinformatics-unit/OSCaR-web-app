@@ -221,12 +221,25 @@ def _create_optimisation_result_context(
         messages.error(request, str(e))
         return context
 
+    start_date, end_date = colony_management.calculate_timeline(settings_form)
+    target_date = settings_form.cleaned_data["target_date"]
+    if (target_date is not None) and (end_date != target_date):
+        messages.warning(
+            request,
+            (
+                "Target date can't be achieved. Results are shown for the "
+                "earliest possible date."
+            ),
+        )
+
     # Convert breeding schemes into a table for easier viewing
     scheme_table = pd.DataFrame(
         schemes.items(),
         columns=("Scheme", "N matings"),
         dtype=str,
     )
+    scheme_table["Start date"] = start_date.strftime("%d/%m/%Y")
+    scheme_table["End date"] = end_date.strftime("%d/%m/%Y")
     scheme_table = _convert_to_html_table(scheme_table)
 
     surplus_genotype_table = _convert_to_html_table(
