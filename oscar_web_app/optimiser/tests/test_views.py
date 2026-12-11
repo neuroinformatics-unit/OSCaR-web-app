@@ -1,11 +1,10 @@
+import datetime as dt
 import math
-from datetime import date
 from http import HTTPStatus
 
 import pandas as pd
 import pytest
 from django.urls import reverse
-from django.utils import timezone
 from oscar_colony.breeding_scheme import Genotype
 from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 from oscar_colony.optimise.optimal_scheme_calculator import LineStatistics
@@ -477,7 +476,7 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
             {
                 "wt_plus_or_minus": "",
                 "target_age_days": 30,
-                "target_date": timezone.localdate(),
+                "target_date": dt.date(2001, 5, 23),
             },
             None,
             (
@@ -491,6 +490,7 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
         ),
     ],
 )
+@pytest.mark.time_machine(dt.date(2001, 5, 22))
 def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
     mocker,
     logged_in_client,
@@ -647,12 +647,12 @@ def test_line_stats_post(logged_in_client, form_data):
 
     # Values should match those in the given line stats
     start_date = (
-        date.fromisoformat(form_data["start_date"])
+        dt.date.fromisoformat(form_data["start_date"])
         if form_data["start_date"] != ""
         else None
     )
     end_date = (
-        date.fromisoformat(form_data["end_date"])
+        dt.date.fromisoformat(form_data["end_date"])
         if form_data["end_date"] != ""
         else None
     )
