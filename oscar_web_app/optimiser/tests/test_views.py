@@ -455,11 +455,26 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
 
 
 @pytest.mark.parametrize(
-    ("line_id", "settings_form_data", "mocked_line_stats", "expected_msg"),
+    (
+        "line_id",
+        "settings_form_data",
+        "formset_data",
+        "mocked_line_stats",
+        "expected_msg",
+    ),
     [
         pytest.param(
             5,
             {"wt_plus_or_minus": "", "target_age_days": 12, "target_date": ""},
+            [
+                {
+                    "Mut-D": "WT",
+                    "count_type": "any_sex",
+                    "count_any_sex": 5,
+                    "count_males": 1,
+                    "count_females": 1,
+                }
+            ],
             None,
             ("error", "No animals found for chosen line"),
             id="No animals found for line",
@@ -467,6 +482,15 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
         pytest.param(
             1,
             {"wt_plus_or_minus": "", "target_age_days": 12, "target_date": ""},
+            [
+                {
+                    "Mut-A": "WT",
+                    "count_type": "any_sex",
+                    "count_any_sex": 5,
+                    "count_males": 1,
+                    "count_females": 1,
+                }
+            ],
             LineStatistics(line_name="Line-A", mutations=["Mut-A"]),
             ("error", "Optimisation failed for this line / genotypes combination."),
             id="Fails at optimisation step",
@@ -478,6 +502,15 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
                 "target_age_days": 30,
                 "target_date": dt.date(2001, 5, 23),
             },
+            [
+                {
+                    "Mut-A": "WT",
+                    "count_type": "any_sex",
+                    "count_any_sex": 5,
+                    "count_males": 1,
+                    "count_females": 1,
+                }
+            ],
             None,
             (
                 "warning",
@@ -496,6 +529,7 @@ def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
     logged_in_client,
     line_id,
     settings_form_data,
+    formset_data,
     mocked_line_stats,
     expected_msg,
 ):
@@ -510,17 +544,7 @@ def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
             return_value=mocked_line_stats,
         )
 
-    formset_data = settings_form_data | create_formset_data(
-        [
-            {
-                "Mut-D": "WT",
-                "count_type": "any_sex",
-                "count_any_sex": 5,
-                "count_males": 1,
-                "count_females": 1,
-            }
-        ]
-    )
+    formset_data = settings_form_data | create_formset_data(formset_data)
     response = logged_in_client.post(
         reverse("optimiser:select_genotypes", args=[line_id]),
         formset_data,
