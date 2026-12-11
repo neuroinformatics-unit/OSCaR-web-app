@@ -5,6 +5,7 @@ from http import HTTPStatus
 import pandas as pd
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 from oscar_colony.breeding_scheme import Genotype
 from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 from oscar_colony.optimise.optimal_scheme_calculator import LineStatistics
@@ -153,7 +154,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
         "line_id",
         "line_name",
         "formset_params",
-        "wt_plus_or_minus",
+        "settings_form_data",
         "required_n_per_genotype",
     ),
     [
@@ -176,7 +177,11 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 1,
                 },
             ],
-            "",
+            {
+                "wt_plus_or_minus": "",
+                "target_age_days": 12,
+                "target_date": "",
+            },
             {(Genotype.WT,): 5, (Genotype.HET,): 10},
             id="1 mutation (any sex)",
         ),
@@ -199,7 +204,11 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 32,
                 },
             ],
-            "",
+            {
+                "wt_plus_or_minus": "",
+                "target_age_days": 12,
+                "target_date": "2026-12-09",
+            },
             {
                 (Genotype.WT,): SexSplit(n_males=20, n_females=30),
                 (Genotype.HET,): SexSplit(n_males=14, n_females=32),
@@ -225,7 +234,11 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 32,
                 },
             ],
-            "",
+            {
+                "wt_plus_or_minus": "",
+                "target_age_days": 12,
+                "target_date": "",
+            },
             {(Genotype.WT,): 42, (Genotype.HET,): SexSplit(n_males=14, n_females=32)},
             id="1 mutation (mixed sex)",
         ),
@@ -250,7 +263,11 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 1,
                 },
             ],
-            "",
+            {
+                "wt_plus_or_minus": "",
+                "target_age_days": 12,
+                "target_date": "",
+            },
             {(Genotype.WT, Genotype.HET): 15, (Genotype.HOM, Genotype.HOM): 35},
             id="2 mutations (any sex)",
         ),
@@ -277,7 +294,11 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 1,
                 },
             ],
-            "",
+            {
+                "wt_plus_or_minus": "",
+                "target_age_days": 12,
+                "target_date": "",
+            },
             {
                 (Genotype.WT, Genotype.HET, Genotype.HOM): 23,
                 (Genotype.HOM, Genotype.WT, Genotype.HOM): 56,
@@ -297,7 +318,11 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 1,
                 },
             ],
-            "PLUS",
+            {
+                "wt_plus_or_minus": "PLUS",
+                "target_age_days": 12,
+                "target_date": "",
+            },
             {(Genotype.WT, Genotype.HET): 15},
             id="2 mutations (+/+ is WT)",
         ),
@@ -314,7 +339,11 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 1,
                 },
             ],
-            "MINUS",
+            {
+                "wt_plus_or_minus": "MINUS",
+                "target_age_days": 12,
+                "target_date": "",
+            },
             {(Genotype.WT, Genotype.HET): 15},
             id="2 mutations (-/- is WT)",
         ),
@@ -325,7 +354,7 @@ def test_select_genotypes_post(  # noqa: PLR0913, PLR0917
     line_id,
     line_name,
     formset_params,
-    wt_plus_or_minus,
+    settings_form_data,
     required_n_per_genotype,
 ):
     """
@@ -333,9 +362,9 @@ def test_select_genotypes_post(  # noqa: PLR0913, PLR0917
     correct context values.
     """
 
-    formset_data = create_formset_data(formset_params)
-    formset_data["wt_plus_or_minus"] = wt_plus_or_minus
-
+    formset_data = settings_form_data | create_formset_data(formset_params)
+    settings_form = OptimisationSettingsForm(settings_form_data)
+    settings_form.is_valid()
     response = logged_in_client.post(
         reverse("optimiser:select_genotypes", args=[line_id]),
         formset_data,
@@ -347,12 +376,15 @@ def test_select_genotypes_post(  # noqa: PLR0913, PLR0917
         template_name="optimiser/breeding_plan/optimisation_result.html",
     )
 
-    # Values should match those from the optimisation calculation
+    wt_plus_or_minus = settings_form_data["wt_plus_or_minus"]
     wt_symbol = WildtypeSymbol[wt_plus_or_minus] if wt_plus_or_minus != "" else None
+
+    # Values should match those from the optimisation calculation
     line_stats = get_colony().get_line_stats(line_name, wt_plus_or_minus=wt_symbol)
     breeding_schemes, surplus = calculate_optimal_scheme(
         required_n_per_genotype, line_stats=line_stats, default_litter_size=6
     )
+    start_date, end_date = get_colony().calculate_timeline(settings_form)
 
     # optimisation result context
     context = response.context
@@ -362,11 +394,17 @@ def test_select_genotypes_post(  # noqa: PLR0913, PLR0917
     assert context["total_surplus"] == math.ceil(surplus.total_n_surplus)
     assert context["required_n"] == int(surplus.total_n - surplus.total_n_surplus)
 
+    scheme_table = pd.DataFrame(
+        breeding_schemes.items(),
+        columns=("Scheme", "N matings"),
+        dtype=str,
+    )
+    scheme_table["Start date"] = start_date.strftime("%d/%m/%Y")
+    scheme_table["End date"] = end_date.strftime("%d/%m/%Y")
+
     pd.testing.assert_frame_equal(
         convert_html_to_df(context["scheme_table"]),
-        pd.DataFrame(
-            breeding_schemes.items(), columns=("Scheme", "N matings"), dtype=str
-        ),
+        scheme_table,
     )
     pd.testing.assert_frame_equal(
         convert_html_to_df(context["surplus_genotype_table"]),
@@ -393,7 +431,12 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
             "DELETE": "on",
         },
     ]
-    formset_data = create_formset_data(formset_params)
+    settings_form_data = {
+        "wt_plus_or_minus": "",
+        "target_age_days": 12,
+        "target_date": "",
+    }
+    formset_data = settings_form_data | create_formset_data(formset_params)
 
     response = logged_in_client.post(
         reverse("optimiser:select_genotypes", args=[1]),
@@ -413,46 +456,52 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
 
 
 @pytest.mark.parametrize(
-    ("line_id", "formset_params", "mocked_line_stats", "expected_msg"),
+    ("line_id", "settings_form_data", "mocked_line_stats", "expected_msg"),
     [
         pytest.param(
             5,
-            [
-                {
-                    "Mut-D": "WT",
-                    "count_type": "any_sex",
-                    "count_any_sex": 5,
-                    "count_males": 1,
-                    "count_females": 1,
-                }
-            ],
+            {"wt_plus_or_minus": "", "target_age_days": 12, "target_date": ""},
             None,
-            "No animals found for chosen line",
+            ("error", "No animals found for chosen line"),
             id="No animals found for line",
         ),
         pytest.param(
             1,
-            [
-                {
-                    "Mut-A": "WT",
-                    "count_type": "any_sex",
-                    "count_any_sex": 5,
-                    "count_males": 1,
-                    "count_females": 1,
-                }
-            ],
+            {"wt_plus_or_minus": "", "target_age_days": 12, "target_date": ""},
             LineStatistics(line_name="Line-A", mutations=["Mut-A"]),
-            "Optimisation failed for this line / genotypes combination.",
+            ("error", "Optimisation failed for this line / genotypes combination."),
             id="Fails at optimisation step",
+        ),
+        pytest.param(
+            1,
+            {
+                "wt_plus_or_minus": "",
+                "target_age_days": 30,
+                "target_date": timezone.localdate(),
+            },
+            None,
+            (
+                "warning",
+                (
+                    "Target date can't be achieved. Results are shown for the "
+                    "earliest possible date."
+                ),
+            ),
+            id="Timeline is infeasible",
         ),
     ],
 )
 def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
-    mocker, logged_in_client, line_id, formset_params, mocked_line_stats, expected_msg
+    mocker,
+    logged_in_client,
+    line_id,
+    settings_form_data,
+    mocked_line_stats,
+    expected_msg,
 ):
     """
     Submitting a valid formset, which fails the optimisation calculations,
-    should show the results page with appropriate error messages.
+    should show the results page with appropriate messages.
     """
 
     if mocked_line_stats is not None:
@@ -461,7 +510,17 @@ def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
             return_value=mocked_line_stats,
         )
 
-    formset_data = create_formset_data(formset_params)
+    formset_data = settings_form_data | create_formset_data(
+        [
+            {
+                "Mut-D": "WT",
+                "count_type": "any_sex",
+                "count_any_sex": 5,
+                "count_males": 1,
+                "count_females": 1,
+            }
+        ]
+    )
     response = logged_in_client.post(
         reverse("optimiser:select_genotypes", args=[line_id]),
         formset_data,
@@ -477,7 +536,7 @@ def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
     )
     assert isinstance(response.context["formset"], GenotypeFormSet)
     assert isinstance(response.context["settings_form"], OptimisationSettingsForm)
-    assert messages == [("error", expected_msg)]
+    assert messages == [expected_msg]
 
 
 def test_line_stats_get(logged_in_client):
