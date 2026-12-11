@@ -8,8 +8,8 @@
         hx-indicator="#results-spinner"
         hx-disabled-elt=".btn, .form-select, .form-control">
     {% csrf_token %}
-    {% if wt_form %}
-      {% crispy wt_form %}
+    {% if settings_form %}
+      {% crispy settings_form %}
     {% endif %}
     {{ formset.management_form }}
     {% comment %} Display any formset errors {% endcomment %}

@@ -1,7 +1,6 @@
 from crispy_forms.bootstrap import StrictButton
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Column
-from crispy_forms.layout import Field
 from crispy_forms.layout import Layout
 from crispy_forms.layout import Row
 from crispy_forms.layout import Submit
@@ -150,16 +149,22 @@ class LineStatisticsForm(forms.Form):
         )
 
 
-class WtPlusOrMinusForm(forms.Form):
-    """
-    Small form to allow selection of wt as +/+ or -/- next to the
-    main genotype formset.
-    """
+class OptimisationSettingsForm(forms.Form):
+    """Form with overall optimisation settings."""
 
     wt_plus_or_minus = _create_wt_selection_field()
+    target_age_days = forms.IntegerField(label="Age (days)", min_value=1, initial=60)
+    target_date = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        required=False,
+        label="Target date (optional)",
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+
+        # don't allow target dates in the past
+        self.fields["target_date"].widget.attrs["min"] = timezone.localdate()
 
         self.helper = FormHelper()
 
@@ -167,11 +172,13 @@ class WtPlusOrMinusForm(forms.Form):
         self.helper.form_tag = False
         self.helper.disable_csrf = True
 
-        # Show label and field on one line - next to each other
-        self.helper.label_class = "col-auto col-form-label px-0"
-        self.helper.field_class = "col-auto"
         self.helper.layout = Layout(
-            *[Field(name, wrapper_class="row") for name in self.fields]
+            Row(
+                Column("wt_plus_or_minus", css_class="col-xxl-3 col-sm-4 col-6"),
+                Column("target_age_days", css_class="col-xxl-3 col-sm-4 col-6"),
+                Column("target_date", css_class="col-xxl-3 col-sm-4 col-12"),
+                css_class="justify-content-center",
+            )
         )
 
 

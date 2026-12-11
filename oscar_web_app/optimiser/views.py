@@ -13,7 +13,7 @@ from .colony_management import get_colony
 from .forms import GenotypeFormSet
 from .forms import LineForm
 from .forms import LineStatisticsForm
-from .forms import WtPlusOrMinusForm
+from .forms import OptimisationSettingsForm
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
@@ -67,12 +67,12 @@ def select_genotypes(request: HttpRequest, line_id: int) -> HttpResponse:
             form_kwargs={"mutation_names": mutations},
             error_messages=error_messages,
         )
-        wt_form = WtPlusOrMinusForm(request.POST)
+        settings_form = OptimisationSettingsForm(request.POST)
 
-        wt_valid = wt_form.is_valid()
+        settings_valid = settings_form.is_valid()
         formset_valid = formset.is_valid()
 
-        if wt_valid and formset_valid:
+        if settings_valid and formset_valid:
             # Fetch line name from session data. If not present, fetch
             # via the colony software API
             line_name = request.session.get(str(line_id))
@@ -81,7 +81,7 @@ def select_genotypes(request: HttpRequest, line_id: int) -> HttpResponse:
 
             # Run optimisation calculations and render the results
             context = _create_optimisation_result_context(
-                request, line_name, wt_form, formset
+                request, line_name, settings_form, formset
             )
             return render(
                 request,
@@ -93,7 +93,7 @@ def select_genotypes(request: HttpRequest, line_id: int) -> HttpResponse:
         response = render(
             request,
             "optimiser/breeding_plan/genotype_section.html",
-            {"formset": formset, "wt_form": wt_form},
+            {"formset": formset, "settings_form": settings_form},
         )
         response["HX-Retarget"] = "#genotype-form-container"
         return response
@@ -102,11 +102,11 @@ def select_genotypes(request: HttpRequest, line_id: int) -> HttpResponse:
     formset = GenotypeFormSet(
         form_kwargs={"mutation_names": mutations}, error_messages=error_messages
     )
-    wt_form = WtPlusOrMinusForm()
+    settings_form = OptimisationSettingsForm()
     return render(
         request,
         "optimiser/breeding_plan/genotype_section.html",
-        {"formset": formset, "wt_form": wt_form},
+        {"formset": formset, "settings_form": settings_form},
     )
 
 
@@ -178,7 +178,7 @@ def _convert_to_html_table(
 def _create_optimisation_result_context(
     request: HttpRequest,
     line_name: str,
-    wt_form: WtPlusOrMinusForm,
+    settings_form: OptimisationSettingsForm,
     formset: BaseFormSet[GenotypeForm],
     decimal_places: int = 2,
 ) -> dict[str, Any]:
@@ -192,8 +192,8 @@ def _create_optimisation_result_context(
         The request that triggered this optimisation calculation
     line_name : str
         Name of the line
-    wt_form: WtPlusOrMinusForm
-        The completed wt plus or minus form for this line
+    settings_form: OptimisationSettingsForm
+        The completed optimisation settings form for this line
     formset : GenotypeFormSet
         The completed genotype formset for this line
     decimal_places: int
@@ -205,11 +205,11 @@ def _create_optimisation_result_context(
         Context required for results page
     """
     colony_management = get_colony()
-    context = {"formset": formset, "wt_form": wt_form}
+    context = {"formset": formset, "settings_form": settings_form}
 
     try:
         line_stats = colony_management.get_line_stats(
-            line_name, wt_plus_or_minus=wt_form.cleaned_data["wt_plus_or_minus"]
+            line_name, wt_plus_or_minus=settings_form.cleaned_data["wt_plus_or_minus"]
         )
     except ProcessingError as e:
         messages.error(request, str(e))
@@ -221,12 +221,25 @@ def _create_optimisation_result_context(
         messages.error(request, str(e))
         return context
 
+    start_date, end_date = colony_management.calculate_timeline(settings_form)
+    target_date = settings_form.cleaned_data["target_date"]
+    if (target_date is not None) and (end_date != target_date):
+        messages.warning(
+            request,
+            (
+                "Target date can't be achieved. Results are shown for the "
+                "earliest possible date."
+            ),
+        )
+
     # Convert breeding schemes into a table for easier viewing
     scheme_table = pd.DataFrame(
         schemes.items(),
         columns=("Scheme", "N matings"),
         dtype=str,
     )
+    scheme_table["Start date"] = start_date.strftime("%d/%m/%Y")
+    scheme_table["End date"] = end_date.strftime("%d/%m/%Y")
     scheme_table = _convert_to_html_table(scheme_table)
 
     surplus_genotype_table = _convert_to_html_table(

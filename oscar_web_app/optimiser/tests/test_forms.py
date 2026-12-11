@@ -1,4 +1,4 @@
-from datetime import date
+import datetime as dt
 
 import pytest
 from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
@@ -9,7 +9,7 @@ from oscar_web_app.optimiser.forms import GenotypeForm
 from oscar_web_app.optimiser.forms import GenotypeFormSet
 from oscar_web_app.optimiser.forms import LineForm
 from oscar_web_app.optimiser.forms import LineStatisticsForm
-from oscar_web_app.optimiser.forms import WtPlusOrMinusForm
+from oscar_web_app.optimiser.forms import OptimisationSettingsForm
 from tests.helpers import create_formset_data
 
 
@@ -70,17 +70,12 @@ def test_line_form():
         ),
     ],
 )
-def test_valid_line_stats_forms(mocker, form_data):
+@pytest.mark.time_machine(dt.date(2001, 5, 22))
+def test_valid_line_stats_forms(form_data):
     """
     Test different form_data combinations pass validation, and populate
     choices / date limits correctly.
     """
-
-    mocked_today = date(2001, 5, 22)
-    mocker.patch(
-        "django.utils.timezone.localdate",
-        return_value=mocked_today,
-    )
 
     line_stats_form = LineStatisticsForm(form_data)
     line_choices = dict(line_stats_form.fields["line"].choices)  # type: ignore[attr-defined]
@@ -103,7 +98,7 @@ def test_valid_line_stats_forms(mocker, form_data):
 
     # Check max date is set to expected date
     for field in ["start_date", "end_date"]:
-        assert line_stats_form.fields[field].widget.attrs["max"] == mocked_today
+        assert line_stats_form.fields[field].widget.attrs["max"] == dt.date(2001, 5, 22)
 
 
 def test_invalid_line_stats_form():
@@ -123,34 +118,54 @@ def test_invalid_line_stats_form():
 
 
 @pytest.mark.parametrize(
-    ("form_data", "expected_value"),
+    ("form_data", "expected_wt_value"),
     [
         pytest.param(
-            {"wt_plus_or_minus": ""},
+            {"wt_plus_or_minus": "", "target_age_days": 1, "target_date": ""},
             None,
             id="Filter",
         ),
         pytest.param(
-            {"wt_plus_or_minus": "PLUS"},
+            {
+                "wt_plus_or_minus": "PLUS",
+                "target_age_days": 6,
+                "target_date": "2019-12-10",
+            },
             WildtypeSymbol.PLUS,
             id="+/+",
         ),
         pytest.param(
-            {"wt_plus_or_minus": "MINUS"},
+            {
+                "wt_plus_or_minus": "MINUS",
+                "target_age_days": 2,
+                "target_date": "2021-12-08",
+            },
             WildtypeSymbol.MINUS,
             id="-/-",
         ),
     ],
 )
-def test_wt_plus_or_minus_form(form_data, expected_value):
-    """Test WT choices are populated correctly and converted to WildtypeSymbol."""
+@pytest.mark.time_machine(dt.date(2001, 5, 22))
+def test_optimisation_settings_form(form_data, expected_wt_value):
+    """
+    Test different form_data combinations pass validation, and populate
+    choices / date limits correctly.
+    """
 
-    wt_form = WtPlusOrMinusForm(form_data)
-    wt_choices = dict(wt_form.fields["wt_plus_or_minus"].choices)  # type: ignore[attr-defined]
+    settings_form = OptimisationSettingsForm(form_data)
+    wt_choices = dict(settings_form.fields["wt_plus_or_minus"].choices)  # type: ignore[attr-defined]
 
+    assert sorted(settings_form.fields.keys()) == [
+        "target_age_days",
+        "target_date",
+        "wt_plus_or_minus",
+    ]
+    assert settings_form.fields["target_date"].widget.attrs["min"] == dt.date(
+        2001, 5, 22
+    )
     assert wt_choices == {"": "filter all", "PLUS": "+/+ is WT", "MINUS": "-/- is WT"}
-    assert wt_form.is_valid()
-    assert wt_form.cleaned_data["wt_plus_or_minus"] == expected_value
+    assert settings_form.is_valid()
+    assert settings_form.cleaned_data["wt_plus_or_minus"] == expected_wt_value
 
 
 @pytest.mark.parametrize(
