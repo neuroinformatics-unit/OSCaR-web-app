@@ -459,7 +459,7 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
     (
         "line_id",
         "settings_form_data",
-        "formset_data",
+        "formset_params",
         "mocked_line_stats",
         "expected_msg",
     ),
@@ -530,7 +530,7 @@ def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
     logged_in_client,
     line_id,
     settings_form_data,
-    formset_data,
+    formset_params,
     mocked_line_stats,
     expected_msg,
 ):
@@ -545,7 +545,7 @@ def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
             return_value=mocked_line_stats,
         )
 
-    formset_data = settings_form_data | create_formset_data(formset_data)
+    formset_data = settings_form_data | create_formset_data(formset_params)
     response = logged_in_client.post(
         reverse("optimiser:select_genotypes", args=[line_id]),
         formset_data,
