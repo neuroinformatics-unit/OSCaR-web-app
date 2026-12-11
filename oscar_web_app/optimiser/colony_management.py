@@ -17,6 +17,7 @@ from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 from oscar_colony.colony_management.pyrat.standardise import standardise_pyrat_csv
 from oscar_colony.historical_stats import LineStatistics
 from oscar_colony.historical_stats import calculate_historical_stats_for_line
+from oscar_colony.optimise.breeding_timeline import InfeasibleTimelineError
 from oscar_colony.optimise.breeding_timeline import calculate_breeding_timeline
 from oscar_colony.optimise.optimal_scheme_calculator import SurplusSummary
 from oscar_colony.optimise.optimal_scheme_calculator import calculate_optimal_scheme
@@ -213,7 +214,7 @@ class ColonyManagement(ABC):
                 target_age_days=settings_form.cleaned_data["target_age_days"],
                 target_date=settings_form.cleaned_data["target_date"],
             )
-        except ValueError:
+        except InfeasibleTimelineError:
             # If the timeline can't be achieved with the target date,
             # re-run it assuming stating asap
             start_date, end_date = calculate_breeding_timeline(
