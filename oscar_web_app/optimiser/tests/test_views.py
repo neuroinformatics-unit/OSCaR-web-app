@@ -144,7 +144,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
         response=response, template_name="optimiser/breeding_plan/genotype_section.html"
     )
     assert "formset" not in response.context
-    assert "wt_form" not in response.context
+    assert "settings_form" not in response.context
     assert messages == [("error", "No mutations found for chosen line")]
 
 
@@ -348,6 +348,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
         ),
     ],
 )
+@pytest.mark.time_machine(dt.date(2001, 5, 22))
 def test_select_genotypes_post(  # noqa: PLR0913, PLR0917
     logged_in_client,
     line_id,
