@@ -1,8 +1,9 @@
 from abc import ABC
 from abc import abstractmethod
+from dataclasses import dataclass
+from dataclasses import field
 from enum import StrEnum
 from typing import TYPE_CHECKING
-from typing import Any
 
 import pandas as pd
 from django.conf import settings
@@ -12,6 +13,7 @@ from oscar_colony.colony_management.pyrat.api import get_pyrat_data
 from oscar_colony.colony_management.pyrat.api import get_pyrat_line_mutations
 from oscar_colony.colony_management.pyrat.api import get_pyrat_line_name
 from oscar_colony.colony_management.pyrat.api import get_pyrat_lines
+from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 from oscar_colony.colony_management.pyrat.standardise import standardise_pyrat_csv
 from oscar_colony.historical_stats import LineStatistics
 from oscar_colony.historical_stats import calculate_historical_stats_for_line
@@ -86,6 +88,7 @@ class ColonyManagement(ABC):
         line_name: str,
         start_date: date | None = None,
         end_date: date | None = None,
+        wt_plus_or_minus: WildtypeSymbol | None = None,
     ) -> LineStatistics:
         """Get historical stats for the given line"""
 
@@ -95,6 +98,7 @@ class ColonyManagement(ABC):
         animal_data: Iterable[pd.DataFrame],
         start_date: date | None = None,
         end_date: date | None = None,
+        wt_plus_or_minus: WildtypeSymbol | None = None,
     ) -> LineStatistics:
         """Standardise animal data and calculate line statistics."""
 
@@ -113,7 +117,9 @@ class ColonyManagement(ABC):
                     msg += f" before {end_date.isoformat()}"
                 raise ProcessingError(msg)
 
-            standard_df = standardise_pyrat_csv(animal_df)
+            standard_df = standardise_pyrat_csv(
+                animal_df, wt_plus_or_minus=wt_plus_or_minus
+            )
             standardised_dfs.append(standard_df)
 
         merged_df = pd.concat(standardised_dfs)
@@ -206,6 +212,7 @@ class ColonyPyRAT(ColonyManagement):
         line_name: str,
         start_date: date | None = None,
         end_date: date | None = None,
+        wt_plus_or_minus: WildtypeSymbol | None = None,
     ) -> LineStatistics:
         """Get historical stats for the given line."""
 
@@ -217,7 +224,27 @@ class ColonyPyRAT(ColonyManagement):
             birth_date_to=end_date,
         )
 
-        return self._calculate_line_stats(line_name, animal_data, start_date, end_date)
+        return self._calculate_line_stats(
+            line_name,
+            animal_data,
+            start_date=start_date,
+            end_date=end_date,
+            wt_plus_or_minus=wt_plus_or_minus,
+        )
+
+
+@dataclass
+class DevDataset:
+    """Information needed for a fake dev dataset."""
+
+    # name of line in csv files
+    name: str = ""
+    # name of line to display in UI
+    display_name: str = ""
+    # mutations that appear in csv files
+    mutations: list[str] = field(default_factory=list)
+    # name of csv file to fetch with pooch
+    data_csv: str | None = None
 
 
 class ColonyDev(ColonyManagement):
@@ -225,66 +252,80 @@ class ColonyDev(ColonyManagement):
     For development, this class returns fake colony data.
     """
 
-    _line_id_to_details: dict[int, dict[str, Any]] = {
-        1: {
-            "name": "Line-A",
-            "mutations": ["Mut-A"],
-            "data_csv": "pyrat-data-1-mutation.csv",
-        },
-        2: {
-            "name": "Line-AB",
-            "mutations": ["Mut-A", "Mut-B"],
-            "data_csv": "pyrat-data-2-mutations.csv",
-        },
-        3: {
-            "name": "Line-ABC",
-            "mutations": ["Mut-A", "Mut-B", "Mut-C"],
-            "data_csv": "pyrat-data-3-mutations.csv",
-        },
-        4: {
-            "name": "Line-no-animals",
-            "mutations": ["Mut-D"],
-            "data_csv": None,  # Simulates a line with no animals
-        },
+    _line_id_to_dataset: dict[int, DevDataset] = {
+        1: DevDataset(
+            name="Line-A",
+            display_name="Line-A",
+            mutations=["Mut-A"],
+            data_csv="pyrat-data-1-mutation.csv",
+        ),
+        2: DevDataset(
+            name="Line-AB",
+            display_name="Line-AB",
+            mutations=["Mut-A", "Mut-B"],
+            data_csv="pyrat-data-2-mutations.csv",
+        ),
+        3: DevDataset(
+            name="Line-ABC",
+            display_name="Line-ABC",
+            mutations=["Mut-A", "Mut-B", "Mut-C"],
+            data_csv="pyrat-data-3-mutations.csv",
+        ),
+        4: DevDataset(
+            name="Line-AB",
+            display_name="Line-with-plus-minus",
+            mutations=["Mut-A", "Mut-B"],
+            # csv file with +/+ and -/- entries
+            data_csv="pyrat-data-forbidden-genotypes.csv",
+        ),
+        5: DevDataset(
+            name="Line-no-animals",
+            display_name="Line-no-animals",
+            mutations=["Mut-D"],
+            data_csv=None,  # Simulates a line with no animals
+        ),
     }
 
     def get_lines(self) -> list[pd.DataFrame]:
         """Get names and ids of available lines"""
 
         columns: dict[str, list[str | int]] = {"name": [], "id": []}
-        for line_id, line_details in self._line_id_to_details.items():
-            columns["name"].append(line_details["name"])
+        for line_id, dataset in self._line_id_to_dataset.items():
+            columns["name"].append(dataset.display_name)
             columns["id"].append(line_id)
 
         return [pd.DataFrame(columns)]
 
     def get_line_name(self, line_id: int) -> str:
-        return self._line_id_to_details[line_id]["name"]
+        return self._line_id_to_dataset[line_id].display_name
 
     def get_line_mutations(self, line_id: int) -> list[str]:
         """Get names of mutations for the given line"""
 
-        return self._line_id_to_details[line_id]["mutations"]
+        return self._line_id_to_dataset[line_id].mutations
 
     def get_line_stats(
         self,
         line_name: str,
         start_date: date | None = None,
         end_date: date | None = None,
+        wt_plus_or_minus: WildtypeSymbol | None = None,
     ) -> LineStatistics:
         """Get historical stats for the given line"""
 
         selected_id = None
-        for line_id, line_details in self._line_id_to_details.items():
-            if line_details["name"] == line_name:
+        selected_name = None
+        for line_id, dataset in self._line_id_to_dataset.items():
+            if dataset.display_name == line_name:
                 selected_id = line_id
+                selected_name = dataset.name
                 break
 
-        if selected_id is None:
+        if (selected_id is None) or (selected_name is None):
             msg = f"line stats not found for line name: {line_name}"
             raise ValueError(msg)
 
-        data_csv = self._line_id_to_details[selected_id]["data_csv"]
+        data_csv = self._line_id_to_dataset[selected_id].data_csv
         if data_csv is None:
             animal_df = pd.DataFrame()
         else:
@@ -297,4 +338,10 @@ class ColonyDev(ColonyManagement):
             if end_date is not None:
                 animal_df = animal_df[animal_df.DOB.dt.date <= end_date]
 
-        return self._calculate_line_stats(line_name, [animal_df], start_date, end_date)
+        return self._calculate_line_stats(
+            selected_name,
+            [animal_df],
+            start_date=start_date,
+            end_date=end_date,
+            wt_plus_or_minus=wt_plus_or_minus,
+        )

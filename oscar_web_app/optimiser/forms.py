@@ -1,6 +1,7 @@
 from crispy_forms.bootstrap import StrictButton
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Column
+from crispy_forms.layout import Field
 from crispy_forms.layout import Layout
 from crispy_forms.layout import Row
 from crispy_forms.layout import Submit
@@ -11,6 +12,7 @@ from django.forms import formset_factory
 from django.forms.formsets import DELETION_FIELD_NAME
 from django.urls import reverse
 from django.utils import timezone
+from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 
 from .colony_management import get_colony
 
@@ -43,6 +45,18 @@ def _fetch_line_choices(*, return_ids: bool = True) -> list[tuple[int | str, str
             )
 
     return lines
+
+
+def _create_wt_selection_field():
+    """Create ChoiceField for selection of whether +/+ or -/- is WT"""
+
+    return forms.TypedChoiceField(
+        label="+/+ and -/-",
+        choices=[("", "filter all"), ("PLUS", "+/+ is WT"), ("MINUS", "-/- is WT")],
+        coerce=lambda value: WildtypeSymbol[value],
+        empty_value=None,
+        required=False,
+    )
 
 
 class LineForm(forms.Form):
@@ -89,6 +103,7 @@ class LineStatisticsForm(forms.Form):
         required=False,
         label="end date (optional)",
     )
+    wt_plus_or_minus = _create_wt_selection_field()
 
     def clean(self):
         """Error if end_date is before start_date."""
@@ -123,12 +138,40 @@ class LineStatisticsForm(forms.Form):
                 Column("line", css_class="col-md-4"),
                 Column("start_date", css_class="col-xxl-2 col-md-3 col-6"),
                 Column("end_date", css_class="col-xxl-2 col-md-3 col-6"),
+                # wt_plus_or_minus and submit are wrapped in one column, so
+                # they wrap to a new row together
                 Column(
+                    "wt_plus_or_minus",
                     Submit("submit", "Calculate", css_class="btn btn-primary mb-3"),
-                    css_class="col-auto",
+                    css_class="col-auto gap-3 d-flex align-items-end",
                 ),
-                css_class="justify-content-center align-items-end",
+                css_class="justify-content-center align-items-end gx-3",
             )
+        )
+
+
+class WtPlusOrMinusForm(forms.Form):
+    """
+    Small form to allow selection of wt as +/+ or -/- next to the
+    main genotype formset.
+    """
+
+    wt_plus_or_minus = _create_wt_selection_field()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.helper = FormHelper()
+
+        # Disable tags / csrf, as this will be placed inside an existing <form>
+        self.helper.form_tag = False
+        self.helper.disable_csrf = True
+
+        # Show label and field on one line - next to each other
+        self.helper.label_class = "col-auto col-form-label px-0"
+        self.helper.field_class = "col-auto"
+        self.helper.layout = Layout(
+            *[Field(name, wrapper_class="row") for name in self.fields]
         )
 
 

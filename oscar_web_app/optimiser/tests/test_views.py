@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 from django.urls import reverse
 from oscar_colony.breeding_scheme import Genotype
+from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
 from oscar_colony.optimise.optimal_scheme_calculator import LineStatistics
 from oscar_colony.optimise.optimal_scheme_calculator import calculate_optimal_scheme
 from oscar_colony.optimise.surplus_summary import SexSplit
@@ -16,6 +17,7 @@ from oscar_web_app.optimiser.colony_management import get_colony
 from oscar_web_app.optimiser.forms import GenotypeFormSet
 from oscar_web_app.optimiser.forms import LineForm
 from oscar_web_app.optimiser.forms import LineStatisticsForm
+from oscar_web_app.optimiser.forms import WtPlusOrMinusForm
 from tests.helpers import convert_html_to_df
 from tests.helpers import create_formset_data
 
@@ -103,6 +105,8 @@ def test_select_genotypes_get(logged_in_client, line_id, mutations):
     )
 
     assert response.status_code == HTTPStatus.OK
+    assert isinstance(response.context["wt_form"], WtPlusOrMinusForm)
+
     formset = response.context["formset"]
     assert isinstance(formset, GenotypeFormSet)
     assert len(formset) == 1
@@ -140,11 +144,18 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
         response=response, template_name="optimiser/breeding_plan/genotype_section.html"
     )
     assert "formset" not in response.context
+    assert "wt_form" not in response.context
     assert messages == [("error", "No mutations found for chosen line")]
 
 
 @pytest.mark.parametrize(
-    ("line_id", "line_name", "formset_params", "required_n_per_genotype"),
+    (
+        "line_id",
+        "line_name",
+        "formset_params",
+        "wt_plus_or_minus",
+        "required_n_per_genotype",
+    ),
     [
         pytest.param(
             1,
@@ -165,6 +176,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 1,
                 },
             ],
+            "",
             {(Genotype.WT,): 5, (Genotype.HET,): 10},
             id="1 mutation (any sex)",
         ),
@@ -187,6 +199,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 32,
                 },
             ],
+            "",
             {
                 (Genotype.WT,): SexSplit(n_males=20, n_females=30),
                 (Genotype.HET,): SexSplit(n_males=14, n_females=32),
@@ -212,6 +225,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 32,
                 },
             ],
+            "",
             {(Genotype.WT,): 42, (Genotype.HET,): SexSplit(n_males=14, n_females=32)},
             id="1 mutation (mixed sex)",
         ),
@@ -236,6 +250,7 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 1,
                 },
             ],
+            "",
             {(Genotype.WT, Genotype.HET): 15, (Genotype.HOM, Genotype.HOM): 35},
             id="2 mutations (any sex)",
         ),
@@ -262,24 +277,65 @@ def test_select_line_with_no_mutations(logged_in_client, mocker):
                     "count_females": 1,
                 },
             ],
+            "",
             {
                 (Genotype.WT, Genotype.HET, Genotype.HOM): 23,
                 (Genotype.HOM, Genotype.WT, Genotype.HOM): 56,
             },
             id="3 mutations (any sex)",
         ),
+        pytest.param(
+            4,
+            "Line-with-plus-minus",
+            [
+                {
+                    "Mut-A": "WT",
+                    "Mut-B": "HET",
+                    "count_type": "any_sex",
+                    "count_any_sex": 15,
+                    "count_males": 1,
+                    "count_females": 1,
+                },
+            ],
+            "PLUS",
+            {(Genotype.WT, Genotype.HET): 15},
+            id="2 mutations (+/+ is WT)",
+        ),
+        pytest.param(
+            4,
+            "Line-with-plus-minus",
+            [
+                {
+                    "Mut-A": "WT",
+                    "Mut-B": "HET",
+                    "count_type": "any_sex",
+                    "count_any_sex": 15,
+                    "count_males": 1,
+                    "count_females": 1,
+                },
+            ],
+            "MINUS",
+            {(Genotype.WT, Genotype.HET): 15},
+            id="2 mutations (-/- is WT)",
+        ),
     ],
 )
-def test_select_genotypes_post(
-    logged_in_client, line_id, line_name, formset_params, required_n_per_genotype
+def test_select_genotypes_post(  # noqa: PLR0913, PLR0917
+    logged_in_client,
+    line_id,
+    line_name,
+    formset_params,
+    wt_plus_or_minus,
+    required_n_per_genotype,
 ):
     """
     Test submission of select genotypes form renders results page with
     correct context values.
     """
 
-    # Form params that are the same for all cases
     formset_data = create_formset_data(formset_params)
+    formset_data["wt_plus_or_minus"] = wt_plus_or_minus
+
     response = logged_in_client.post(
         reverse("optimiser:select_genotypes", args=[line_id]),
         formset_data,
@@ -292,7 +348,8 @@ def test_select_genotypes_post(
     )
 
     # Values should match those from the optimisation calculation
-    line_stats = get_colony().get_line_stats(line_name)
+    wt_symbol = WildtypeSymbol[wt_plus_or_minus] if wt_plus_or_minus != "" else None
+    line_stats = get_colony().get_line_stats(line_name, wt_plus_or_minus=wt_symbol)
     breeding_schemes, surplus = calculate_optimal_scheme(
         required_n_per_genotype, line_stats=line_stats, default_litter_size=6
     )
@@ -300,6 +357,7 @@ def test_select_genotypes_post(
     # optimisation result context
     context = response.context
     assert isinstance(context["formset"], GenotypeFormSet)
+    assert isinstance(context["wt_form"], WtPlusOrMinusForm)
     assert context["total_n"] == round(surplus.total_n, 2)
     assert context["total_surplus"] == math.ceil(surplus.total_n_surplus)
     assert context["required_n"] == int(surplus.total_n - surplus.total_n_surplus)
@@ -346,7 +404,8 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
     assertTemplateUsed(
         response=response, template_name="optimiser/breeding_plan/genotype_section.html"
     )
-    assert "formset" in response.context
+    assert isinstance(response.context["formset"], GenotypeFormSet)
+    assert isinstance(response.context["wt_form"], WtPlusOrMinusForm)
     assert response.context["formset"].non_form_errors() == [
         "Please provide at least one genotype"
     ]
@@ -357,7 +416,7 @@ def test_select_genotypes_post_invalid_formset(logged_in_client):
     ("line_id", "formset_params", "mocked_line_stats", "expected_msg"),
     [
         pytest.param(
-            4,
+            5,
             [
                 {
                     "Mut-D": "WT",
@@ -417,6 +476,7 @@ def test_select_genotypes_post_processing_errors(  # noqa: PLR0913, PLR0917
         template_name="optimiser/breeding_plan/optimisation_result.html",
     )
     assert isinstance(response.context["formset"], GenotypeFormSet)
+    assert isinstance(response.context["wt_form"], WtPlusOrMinusForm)
     assert messages == [("error", expected_msg)]
 
 
@@ -433,47 +493,88 @@ def test_line_stats_get(logged_in_client):
 
 
 @pytest.mark.parametrize(
-    ("line_name", "form_data"),
+    "form_data",
     [
         pytest.param(
-            "Line-A",
-            {"line": "Line-A", "start_date": "", "end_date": ""},
+            {
+                "line": "Line-A",
+                "start_date": "",
+                "end_date": "",
+                "wt_plus_or_minus": "",
+            },
             id="1 mutation (no time restraint)",
         ),
         pytest.param(
-            "Line-AB",
-            {"line": "Line-AB", "start_date": "", "end_date": ""},
+            {
+                "line": "Line-AB",
+                "start_date": "",
+                "end_date": "",
+                "wt_plus_or_minus": "",
+            },
             id="2 mutations (no time restraint)",
         ),
         pytest.param(
-            "Line-ABC",
-            {"line": "Line-ABC", "start_date": "", "end_date": ""},
+            {
+                "line": "Line-ABC",
+                "start_date": "",
+                "end_date": "",
+                "wt_plus_or_minus": "",
+            },
             id="3 mutations (no time restraint)",
         ),
         pytest.param(
-            "Line-A",
-            {"line": "Line-A", "start_date": "2025-11-10", "end_date": ""},
+            {
+                "line": "Line-A",
+                "start_date": "2025-11-10",
+                "end_date": "",
+                "wt_plus_or_minus": "",
+            },
             id="1 mutation (start time restraint)",
         ),
         pytest.param(
-            "Line-A",
-            {"line": "Line-A", "start_date": "", "end_date": "2025-11-10"},
+            {
+                "line": "Line-A",
+                "start_date": "",
+                "end_date": "2025-11-10",
+                "wt_plus_or_minus": "",
+            },
             id="1 mutation (end time restraint)",
         ),
         pytest.param(
-            "Line-A",
-            {"line": "Line-A", "start_date": "2025-11-10", "end_date": "2025-12-15"},
+            {
+                "line": "Line-A",
+                "start_date": "2025-11-10",
+                "end_date": "2025-12-15",
+                "wt_plus_or_minus": "",
+            },
             id="1 mutation (start and end time restraint)",
+        ),
+        pytest.param(
+            {
+                "line": "Line-with-plus-minus",
+                "start_date": "",
+                "end_date": "",
+                "wt_plus_or_minus": "PLUS",
+            },
+            id="2 mutation (+/+ is WT)",
+        ),
+        pytest.param(
+            {
+                "line": "Line-with-plus-minus",
+                "start_date": "",
+                "end_date": "",
+                "wt_plus_or_minus": "MINUS",
+            },
+            id="2 mutation (-/- is WT)",
         ),
     ],
 )
-def test_line_stats_post(logged_in_client, line_name, form_data):
+def test_line_stats_post(logged_in_client, form_data):
     """
     Test submission of line statistics form renders results page with
     correct context values.
     """
 
-    # Form params that are the same for all cases
     response = logged_in_client.post(
         reverse("optimiser:line_stats"),
         form_data,
@@ -496,8 +597,17 @@ def test_line_stats_post(logged_in_client, line_name, form_data):
         if form_data["end_date"] != ""
         else None
     )
+    wt_symbol = (
+        WildtypeSymbol[form_data["wt_plus_or_minus"]]
+        if form_data["wt_plus_or_minus"] != ""
+        else None
+    )
+
     line_stats = get_colony().get_line_stats(
-        line_name, start_date=start_date, end_date=end_date
+        form_data["line"],
+        start_date=start_date,
+        end_date=end_date,
+        wt_plus_or_minus=wt_symbol,
     )
 
     # Line stats context
@@ -535,7 +645,12 @@ def test_line_stats_post_invalid_form(logged_in_client):
     """
 
     # Invalid form - end_date is before start_date
-    form_data = {"line": "Line-A", "start_date": "2022-08-30", "end_date": "2000-10-20"}
+    form_data = {
+        "line": "Line-A",
+        "start_date": "2022-08-30",
+        "end_date": "2000-10-20",
+        "wt_plus_or_minus": "",
+    }
 
     response = logged_in_client.post(
         reverse("optimiser:line_stats"),
@@ -560,7 +675,12 @@ def test_line_stats_post_processing_errors(logged_in_client):
     """
 
     # There are no animals in the dev data after 2030
-    form_data = {"line": "Line-A", "start_date": "2030-05-20", "end_date": ""}
+    form_data = {
+        "line": "Line-A",
+        "start_date": "2030-05-20",
+        "end_date": "",
+        "wt_plus_or_minus": "",
+    }
 
     response = logged_in_client.post(
         reverse("optimiser:line_stats"),
