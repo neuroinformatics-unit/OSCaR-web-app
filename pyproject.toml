@@ -33,7 +33,7 @@ dependencies = [
   "gunicorn==26.2.0",
   "hiredis==3.5.0",
   "oscar-colony==0.0.12",
-  "pillow==12.2.0",
+  "pillow==13.0.0",
   "pooch==1.9.0",
   "psycopg[binary]==3.3.4; platform_system=='Windows'",
   "psycopg[c]==3.3.4; platform_system!='Windows'",
