@@ -188,25 +188,14 @@ class OptimisationSettingsForm(forms.Form):
         )
 
 
-class GenotypeForm(forms.Form):
-    """Form to specify required number of animals of one genotype"""
+class BaseGenotypeForm(forms.Form):
+    """Base genotype form - sets up shared fields and methods."""
 
-    count_any_sex = forms.IntegerField(label="# total", min_value=1, initial=1)
     count_males = forms.IntegerField(label="# males", min_value=0, initial=1)
     count_females = forms.IntegerField(label="# females", min_value=0, initial=1)
 
-    count_type = forms.ChoiceField(
-        choices=[("any_sex", "any sex"), ("specific_sex", "# males/females")],
-        initial="any_sex",
-        label="Required sex",
-    )
-
-    def clean(self):
+    def validate_male_female_counts(self, cleaned_data) -> None:
         """Error if count_males AND count_females are 0 for this form."""
-
-        cleaned_data = super().clean()
-        if (cleaned_data is None) or (cleaned_data.get("count_type") != "specific_sex"):
-            return
 
         n_males = cleaned_data.get("count_males", 0)
         n_females = cleaned_data.get("count_females", 0)
@@ -223,7 +212,7 @@ class GenotypeForm(forms.Form):
     def __init__(self, *args, mutation_names: list[str] | None = None, **kwargs):
         """
         Create a ChoiceField for each provided mutation_name and setup form
-        layout.
+        helper.
         """
         super().__init__(*args, **kwargs)
         self.mutation_names = mutation_names if mutation_names is not None else []
@@ -242,6 +231,23 @@ class GenotypeForm(forms.Form):
         self.helper = FormHelper()
         self.helper.form_tag = False
         self.helper.disable_csrf = True
+
+
+class StockForm(BaseGenotypeForm):
+    """Form to specify available stock of one genotype"""
+
+    def clean(self):
+        """Error if count_males AND count_females are 0 for this form."""
+
+        cleaned_data = super().clean()
+        if cleaned_data is None:
+            return
+
+        self.validate_male_female_counts(cleaned_data)
+
+    def __init__(self, *args, mutation_names: list[str] | None = None, **kwargs):
+
+        super().__init__(*args, mutation_names=mutation_names, **kwargs)
         self.helper.layout = Layout(
             Row(
                 *(Column(name) for name in self.mutation_names),
@@ -253,7 +259,51 @@ class GenotypeForm(forms.Form):
                     StrictButton(
                         "X",
                         type="button",
-                        css_class="btn btn-secondary remove-genotype",
+                        css_class="btn btn-secondary remove-form",
+                    ),
+                    css_class="col-md-1 mb-3 d-flex align-items-end",
+                ),
+                Column("DELETE", css_class="d-none"),  # Hide django's deletion checkbox
+                css_class="genotype-form bg-light p-1 my-2",
+            )
+        )
+
+
+class GenotypeForm(BaseGenotypeForm):
+    """Form to specify required number of animals of one genotype"""
+
+    count_any_sex = forms.IntegerField(label="# total", min_value=1, initial=1)
+    count_type = forms.ChoiceField(
+        choices=[("any_sex", "any sex"), ("specific_sex", "# males/females")],
+        initial="any_sex",
+        label="Required sex",
+    )
+
+    def clean(self):
+        """Error if count_males AND count_females are 0 for this form."""
+
+        cleaned_data = super().clean()
+        if (cleaned_data is None) or (cleaned_data.get("count_type") != "specific_sex"):
+            return
+
+        self.validate_male_female_counts(cleaned_data)
+
+    def __init__(self, *args, mutation_names: list[str] | None = None, **kwargs):
+
+        super().__init__(*args, mutation_names=mutation_names, **kwargs)
+
+        self.helper.layout = Layout(
+            Row(
+                *(Column(name) for name in self.mutation_names),
+                Column("count_type", css_class="col-auto"),
+                Column("count_any_sex", css_class="col-md-4 count-any-sex"),
+                Column("count_males", css_class="col-md-2 count-specific-sex"),
+                Column("count_females", css_class="col-md-2 count-specific-sex"),
+                Column(
+                    StrictButton(
+                        "X",
+                        type="button",
+                        css_class="btn btn-secondary remove-form",
                     ),
                     css_class="col-md-1 mb-3 d-flex align-items-end",
                 ),
@@ -294,6 +344,15 @@ class BaseGenotypeFormset(BaseFormSet):
 
 GenotypeFormSet = formset_factory(
     GenotypeForm,
+    formset=BaseGenotypeFormset,
+    extra=0,
+    can_delete=True,
+    min_num=1,
+    validate_min=True,
+)
+
+StockFormSet = formset_factory(
+    StockForm,
     formset=BaseGenotypeFormset,
     extra=0,
     can_delete=True,

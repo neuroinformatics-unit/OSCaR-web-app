@@ -15,6 +15,7 @@ from .forms import GenotypeFormSet
 from .forms import LineForm
 from .forms import LineStatisticsForm
 from .forms import OptimisationSettingsForm
+from .forms import StockFormSet
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
@@ -33,9 +34,20 @@ def _initialise_breeding_plan_forms(line_id: int, data=None):
         data,
         form_kwargs={"mutation_names": mutations},
         error_messages=error_messages,
+        prefix="required",
+    )
+    stock_formset = StockFormSet(
+        data,
+        form_kwargs={"mutation_names": mutations},
+        error_messages=error_messages,
+        prefix="stock",
     )
 
-    return {"genotype_formset": genotype_formset, "settings_form": settings_form}
+    return {
+        "genotype_formset": genotype_formset,
+        "stock_formset": stock_formset,
+        "settings_form": settings_form,
+    }
 
 
 def breeding_plan(request: HttpRequest) -> HttpResponse:

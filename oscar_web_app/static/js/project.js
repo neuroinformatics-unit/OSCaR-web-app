@@ -1,13 +1,16 @@
 document.addEventListener("click", (e) => {
-    if (e.target.closest("#add-genotype")) addGenotype();
-    removeGenotype(e);
+    const addButton = e.target.closest(".add-form");
+    if (addButton) addForm(addButton.closest(".formset"));
+
+    const removeButton = e.target.closest(".remove-form");
+    if (removeButton) removeForm(removeButton);
 });
 
-// Add a new, empty genotype form to the genotypeForms container
-function addGenotype() {
-    const genotypeForms = document.querySelector("#genotype-forms");
-    const totalForms = document.querySelector("#id_form-TOTAL_FORMS");
-    const emptyTemplate = document.querySelector("#empty-form")
+// Add a new, empty form to the formset
+function addForm(formset) {
+    const formsContainer = formset.querySelector(".formset-forms");
+    const totalForms = formset.querySelector("input[name$='-TOTAL_FORMS']");
+    const emptyTemplate = formset.querySelector(".empty-form")
 
     const nForms = Number(totalForms.value);
     const emptyForm = emptyTemplate.content.cloneNode(true);
@@ -19,17 +22,12 @@ function addGenotype() {
         }
     });
 
-    genotypeForms.append(emptyForm);
+    formsContainer.append(emptyForm);
     totalForms.value = nForms + 1;
 }
 
-// Mark a genotype row for deletion, and hide it from the user
-function removeGenotype(e) {
-
-    // Retrieve the clicked button
-    const button = e.target.closest('.remove-genotype');
-    if (!button) return;
-
+// Mark a form row for deletion, and hide it from the user
+function removeForm(button) {
     const row = button.closest(".row")
     const deleteCheckbox = row.querySelector("input[name$='-DELETE']")
     if (deleteCheckbox) {
