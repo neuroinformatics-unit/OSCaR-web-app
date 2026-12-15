@@ -4,8 +4,9 @@ from typing import Any
 
 import pandas as pd
 from django.contrib import messages
-from django.shortcuts import redirect
 from django.shortcuts import render
+from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_POST
 
 from oscar_web_app.optimiser.colony_management import ProcessingError
 
@@ -19,94 +20,83 @@ if TYPE_CHECKING:
     from django.http import HttpRequest
     from django.http import HttpResponse
 
-    from .forms import BaseFormSet
-    from .forms import GenotypeForm
 
+def _initialise_breeding_plan_forms(line_id: int, data=None):
 
-def select_line(request: HttpRequest) -> HttpResponse:
-
-    if request.method == "POST":
-        form = LineForm(request.POST)
-
-        if form.is_valid():
-            line_id = form.cleaned_data["line"]
-
-            # If the blank option is selected - render select genotypes with no context.
-            # This will clear both the genotype form + results area.
-            if line_id == "":
-                return render(
-                    request,
-                    "optimiser/breeding_plan/genotype_formset_placeholder.html",
-                    {},
-                )
-
-            line_id = int(form.cleaned_data["line"])
-            line_name = dict(form.fields["line"].choices)[line_id]  # type: ignore[attr-defined]
-            request.session[str(line_id)] = line_name
-            return redirect("optimiser:select_genotypes", line_id=line_id)
-
-    else:
-        form = LineForm()
-
-    return render(request, "optimiser/breeding_plan/breeding_plan.html", {"form": form})
-
-
-def select_genotypes(request: HttpRequest, line_id: int) -> HttpResponse:
+    settings_form = OptimisationSettingsForm(data)
 
     # Fetch mutation names to create custom fields in the Genotype forms
     mutations = get_colony().get_line_mutations(line_id)
-    if len(mutations) == 0:
-        messages.error(request, "No mutations found for chosen line")
-        return render(request, "optimiser/breeding_plan/genotype_section.html", {})
 
     error_messages = {"too_few_forms": "Please provide at least one genotype"}
-
-    if request.method == "POST":
-        formset = GenotypeFormSet(
-            request.POST,
-            form_kwargs={"mutation_names": mutations},
-            error_messages=error_messages,
-        )
-        settings_form = OptimisationSettingsForm(request.POST)
-
-        settings_valid = settings_form.is_valid()
-        formset_valid = formset.is_valid()
-
-        if settings_valid and formset_valid:
-            # Fetch line name from session data. If not present, fetch
-            # via the colony software API
-            line_name = request.session.get(str(line_id))
-            if line_name is None:
-                line_name = get_colony().get_line_name(line_id)
-
-            # Run optimisation calculations and render the results
-            context = _create_optimisation_result_context(
-                request, line_name, settings_form, formset
-            )
-            return render(
-                request,
-                "optimiser/breeding_plan/optimisation_result.html",
-                context,
-            )
-
-        # show the invalid forms with any errors displayed
-        response = render(
-            request,
-            "optimiser/breeding_plan/genotype_section.html",
-            {"formset": formset, "settings_form": settings_form},
-        )
-        response["HX-Retarget"] = "#genotype-form-container"
-        return response
-
-    # show the empty forms
-    formset = GenotypeFormSet(
-        form_kwargs={"mutation_names": mutations}, error_messages=error_messages
+    genotype_formset = GenotypeFormSet(
+        data,
+        form_kwargs={"mutation_names": mutations},
+        error_messages=error_messages,
     )
-    settings_form = OptimisationSettingsForm()
+
+    return {"genotype_formset": genotype_formset, "settings_form": settings_form}
+
+
+def breeding_plan(request: HttpRequest) -> HttpResponse:
+    """Show the default, empty breeding plan page."""
+
+    line_form = LineForm()
+    return render(
+        request, "optimiser/breeding_plan/breeding_plan.html", {"line_form": line_form}
+    )
+
+
+@require_GET
+def line_changed(request):
+    """Update the breeding plan page when the selected line is changed."""
+
+    line_id = request.GET.get("line")
+
+    # If the blank option is selected - render formsets with no context.
+    if line_id == "":
+        return render(
+            request,
+            "optimiser/breeding_plan/line_changed.html",
+            {},
+        )
+
+    try:
+        form_context = _initialise_breeding_plan_forms(line_id)
+    except ProcessingError as e:
+        messages.error(request, str(e))
+        return render(
+            request, "optimiser/breeding_plan/line_changed.html", {"line_invalid": True}
+        )
+
+    return render(request, "optimiser/breeding_plan/line_changed.html", form_context)
+
+
+@require_POST
+def run_optimisation(request: HttpRequest):
+
+    line_form = LineForm(request.POST)
+    if not line_form.is_valid():
+        return render(request, "optimiser/breeding_plan/optimisation_result.html", {})
+
+    line_id = int(line_form.cleaned_data["line"])
+    line_name = dict(line_form.fields["line"].choices)[line_id]  # type: ignore[attr-defined]
+
+    form_context = _initialise_breeding_plan_forms(line_id, request.POST)
+    settings_valid = form_context["settings_form"].is_valid()
+    genotype_formset_valid = form_context["genotype_formset"].is_valid()
+
+    if not (settings_valid and genotype_formset_valid):
+        return render(
+            request, "optimiser/breeding_plan/optimisation_result.html", form_context
+        )
+
+    # Run optimisation calculations and render the results
+    context = _create_optimisation_result_context(request, line_name, form_context)
     return render(
         request,
-        "optimiser/breeding_plan/genotype_section.html",
-        {"formset": formset, "settings_form": settings_form},
+        "optimiser/breeding_plan/optimisation_result.html",
+        context,
     )
 
 
@@ -178,8 +168,7 @@ def _convert_to_html_table(
 def _create_optimisation_result_context(
     request: HttpRequest,
     line_name: str,
-    settings_form: OptimisationSettingsForm,
-    formset: BaseFormSet[GenotypeForm],
+    form_context: dict[str, Any],
     decimal_places: int = 2,
 ) -> dict[str, Any]:
     """
@@ -192,10 +181,8 @@ def _create_optimisation_result_context(
         The request that triggered this optimisation calculation
     line_name : str
         Name of the line
-    settings_form: OptimisationSettingsForm
-        The completed optimisation settings form for this line
-    formset : GenotypeFormSet
-        The completed genotype formset for this line
+    form_context: dict[str, Any]
+        Dict containing completed 'settings_form' and 'genotype_formset'
     decimal_places: int
         Number of decimal places to round values to.
 
@@ -205,18 +192,17 @@ def _create_optimisation_result_context(
         Context required for results page
     """
     colony_management = get_colony()
-    context = {"formset": formset, "settings_form": settings_form}
+    context = form_context.copy()
+    settings_form = form_context["settings_form"]
+    genotype_formset = form_context["genotype_formset"]
 
     try:
         line_stats = colony_management.get_line_stats(
             line_name, wt_plus_or_minus=settings_form.cleaned_data["wt_plus_or_minus"]
         )
-    except ProcessingError as e:
-        messages.error(request, str(e))
-        return context
-
-    try:
-        schemes, surplus = colony_management.optimise_schemes(line_stats, formset)
+        schemes, surplus = colony_management.optimise_schemes(
+            line_stats, genotype_formset
+        )
     except ProcessingError as e:
         messages.error(request, str(e))
         return context

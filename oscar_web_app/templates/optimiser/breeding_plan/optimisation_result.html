@@ -1,6 +1,8 @@
-<div class="my-3 border-bottom border-secondary"></div>
-<h2 class="my-3">Optimal breeding schemes</h2>
-{% include "messages.html" %}
+{% if messages or scheme_table %}
+  <div class="my-3 border-bottom border-secondary"></div>
+  <h2 class="my-3">Optimal breeding schemes</h2>
+  {% include "messages.html" %}
+{% endif %}
 {% comment %} Only render result if optimisation completed successfully {% endcomment %}
 {% if scheme_table %}
   {% comment %} Tabs for the optimal schemes information {% endcomment %}
@@ -56,7 +58,5 @@
     </div>
   </div>
 {% endif %}
-{% comment %} Re-render genotype form when result is shown (this will remove any previously displayed validation errors) {% endcomment %}
-<div id="genotype-form-container" hx-swap-oob="true" class="mx-2">
-  {% include "optimiser/breeding_plan/genotype_formset.html" %}
-</div>
+{% comment %} Re-render formsets when result is shown (this will update any previously displayed validation errors) {% endcomment %}
+<div id="breeding-plan-formsets" hx-swap-oob="innerHTML">{% include "optimiser/breeding_plan/formsets.html" %}</div>

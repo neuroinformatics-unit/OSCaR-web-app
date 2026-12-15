@@ -5,8 +5,9 @@ from . import views
 
 app_name = "optimiser"
 urlpatterns = [
-    path("", views.select_line, name="select_line"),
-    path("<int:line_id>/genotypes", views.select_genotypes, name="select_genotypes"),
+    path("", views.breeding_plan, name="breeding_plan"),
+    path("line_changed", views.line_changed, name="line_changed"),
+    path("run_optimisation", views.run_optimisation, name="run_optimisation"),
     path(
         "line_stats",
         views.line_statistics,

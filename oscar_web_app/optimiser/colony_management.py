@@ -240,7 +240,12 @@ class ColonyPyRAT(ColonyManagement):
     def get_line_mutations(self, line_id: int) -> list[str]:
         """Get names of mutations for the given line"""
 
-        return get_pyrat_line_mutations(line_id)
+        mutations = get_pyrat_line_mutations(line_id)
+        if len(mutations) == 0:
+            msg = "No mutations found for chosen line"
+            raise ProcessingError(msg)
+
+        return mutations
 
     def get_line_stats(
         self,

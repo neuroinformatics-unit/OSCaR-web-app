@@ -71,13 +71,19 @@ class LineForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["line"].widget.attrs.update(
             {
-                "hx-post": reverse("optimiser:select_line"),
-                "hx-target": "#genotype-form-container",
+                "hx-get": reverse("optimiser:line_changed"),
+                "hx-target": "#breeding-plan-formsets",
                 "hx-indicator": "#genotypes-spinner",
                 "hx-disabled-elt": ".btn, .form-select, .form-control",
             }
         )
+
         self.helper = FormHelper()
+
+        # Disable tags / csrf, as this will be placed inside an existing <form>
+        self.helper.form_tag = False
+        self.helper.disable_csrf = True
+
         self.helper.layout = Layout(
             Column("line", css_class="mx-auto"),
         )
