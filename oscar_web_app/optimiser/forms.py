@@ -72,7 +72,7 @@ class LineForm(forms.Form):
         self.fields["line"].widget.attrs.update(
             {
                 "hx-get": reverse("optimiser:line_changed"),
-                "hx-target": "#breeding-plan-formsets",
+                "hx-target": "#genotypes-container",
                 "hx-indicator": "#genotypes-spinner",
                 "hx-disabled-elt": ".btn, .form-select, .form-control",
             }
@@ -251,20 +251,18 @@ class StockForm(BaseGenotypeForm):
         self.helper.layout = Layout(
             Row(
                 *(Column(name) for name in self.mutation_names),
-                Column("count_type", css_class="col-auto"),
-                Column("count_any_sex", css_class="col-md-4 count-any-sex"),
-                Column("count_males", css_class="col-md-2 count-specific-sex"),
-                Column("count_females", css_class="col-md-2 count-specific-sex"),
+                Column("count_males", css_class="col-md-2"),
+                Column("count_females", css_class="col-md-2"),
                 Column(
                     StrictButton(
                         "X",
                         type="button",
                         css_class="btn btn-secondary remove-form",
                     ),
-                    css_class="col-md-1 mb-3 d-flex align-items-end",
+                    css_class="col-auto mb-3 d-flex align-items-end",
                 ),
                 Column("DELETE", css_class="d-none"),  # Hide django's deletion checkbox
-                css_class="genotype-form bg-light p-1 my-2",
+                css_class="genotype-form bg-light p-1 my-2 mx-0",
             )
         )
 
@@ -305,7 +303,7 @@ class GenotypeForm(BaseGenotypeForm):
                         type="button",
                         css_class="btn btn-secondary remove-form",
                     ),
-                    css_class="col-md-1 mb-3 d-flex align-items-end",
+                    css_class="col-auto mb-3 d-flex align-items-end",
                 ),
                 Column("DELETE", css_class="d-none"),  # Hide django's deletion checkbox
                 css_class="genotype-form bg-light p-1 my-2",

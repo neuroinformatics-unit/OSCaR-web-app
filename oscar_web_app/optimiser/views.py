@@ -97,8 +97,9 @@ def run_optimisation(request: HttpRequest):
     form_context = _initialise_breeding_plan_forms(line_id, request.POST)
     settings_valid = form_context["settings_form"].is_valid()
     genotype_formset_valid = form_context["genotype_formset"].is_valid()
+    stock_formset_valid = form_context["stock_formset"].is_valid()
 
-    if not (settings_valid and genotype_formset_valid):
+    if not (settings_valid and genotype_formset_valid and stock_formset_valid):
         return render(
             request, "optimiser/breeding_plan/optimisation_result.html", form_context
         )

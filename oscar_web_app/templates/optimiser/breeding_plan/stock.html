@@ -1,0 +1,32 @@
+{% load crispy_forms_tags %}
+
+{% if stock_formset %}
+  <div class="formset">
+    {{ stock_formset.management_form }}
+    {% comment %} Display any stock formset errors {% endcomment %}
+    {% if stock_formset.non_form_errors %}
+      <div class="alert alert-danger d-flex justify-content-center align-items-center">{{ stock_formset.non_form_errors }}</div>
+    {% endif %}
+    {% comment %} Display the stock formset, hiding rows if the form.DELETE checkbox
+    has been ticked {% endcomment %}
+    <div class="formset-forms">
+      {% for form in stock_formset %}
+        <div class="bg-light {% if form.DELETE.value %}deleted{% endif %}">{% crispy form %}</div>
+      {% endfor %}
+    </div>
+    {% comment %} Buttons to interact with the stock formset {% endcomment %}
+    <button type="button" class="add-form btn btn-secondary d-block">Add Genotype</button>
+    {% comment %} Hidden empty form, used via js for adding new rows {% endcomment %}
+    <template class="empty-form">
+      {% crispy stock_formset.empty_form %}
+    </template>
+  </div>
+{% else %}
+  <div class="align-items-center justify-items-center bg-light my-3">
+    {% if line_invalid %}
+      <p class="bg-light text-center py-4 w-100 m-0">No breeders found</p>
+    {% else %}
+      <p class="bg-light text-center py-4 w-100 m-0">Please select a line to initialise stock</p>
+    {% endif %}
+  </div>
+{% endif %}

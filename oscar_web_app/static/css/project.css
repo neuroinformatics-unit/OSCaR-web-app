@@ -86,7 +86,7 @@ h3 {
   }
 }
 
-#genotype-form-container .form-label {
+.formset .form-label {
   text-wrap: nowrap;
 }
 

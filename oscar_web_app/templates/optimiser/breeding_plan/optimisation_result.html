@@ -59,4 +59,7 @@
   </div>
 {% endif %}
 {% comment %} Re-render formsets when result is shown (this will update any previously displayed validation errors) {% endcomment %}
-<div id="breeding-plan-formsets" hx-swap-oob="innerHTML">{% include "optimiser/breeding_plan/formsets.html" %}</div>
+<div id="genotypes-container" hx-swap-oob="innerHTML">
+  {% include "optimiser/breeding_plan/required_genotypes.html" %}
+</div>
+<div id="stock-container" hx-swap-oob="innerHTML">{% include "optimiser/breeding_plan/stock.html" %}</div>

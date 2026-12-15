@@ -15,11 +15,17 @@
             hx-indicator="#results-spinner"
             hx-disabled-elt=".btn, .form-select, .form-control">
         {% csrf_token %}
-        <div class="row">
-          <div class="col-lg-4 border-lg-right">{% crispy line_form %}</div>
-          <div class="col position-relative panel-with-spinner mx-2">
+        <div class="row g-4">
+          <div class="col-lg-4 col-12 border-lg-right">
+            {% crispy line_form %}
+            <h2>Available breeders</h2>
+            <div id="stock-container">{% include "optimiser/breeding_plan/stock.html" %}</div>
+          </div>
+          <div class="col position-relative panel-with-spinner d-flex flex-column">
             <h2>Experimental cohort</h2>
-            <div id="breeding-plan-formsets">{% include "optimiser/breeding_plan/formsets.html" %}</div>
+            <div id="genotypes-container" class="d-flex flex-column flex-grow-1">
+              {% include "optimiser/breeding_plan/required_genotypes.html" %}
+            </div>
             <div id="genotypes-spinner"
                  class="htmx-indicator position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-white bg-opacity-75 pe-none">
               <div class="spinner-border text-primary" role="status">
