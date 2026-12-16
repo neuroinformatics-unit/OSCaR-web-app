@@ -199,11 +199,21 @@ class StockSettingsForm(forms.Form):
             ("no_constraints", "No stock constraints (optimal planning)"),
             ("manual_stock", "Enter stock manually"),
         ],
+        initial="no_constraints",
         required=True,
     )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+
+        self.fields["stock_method"].widget.attrs.update(
+            {
+                "hx-post": reverse("optimiser:stock_method_changed"),
+                "hx-target": "#stock-container",
+                "hx-indicator": "#genotypes-spinner",
+                "hx-disabled-elt": ".btn, .form-select, .form-control",
+            }
+        )
 
         self.helper = FormHelper()
 

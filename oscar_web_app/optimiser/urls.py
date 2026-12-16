@@ -7,6 +7,9 @@ app_name = "optimiser"
 urlpatterns = [
     path("", views.breeding_plan, name="breeding_plan"),
     path("line_changed", views.line_changed, name="line_changed"),
+    path(
+        "stock_method_changed", views.stock_method_changed, name="stock_method_changed"
+    ),
     path("run_optimisation", views.run_optimisation, name="run_optimisation"),
     path(
         "line_stats",

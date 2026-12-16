@@ -1,9 +1,11 @@
 {% load crispy_forms_tags %}
 
-{% if stock_settings_form %}
-  {% crispy stock_settings_form %}
-{% endif %}
-{% if stock_formset %}
+{% crispy stock_settings_form %}
+{% if stock_settings_form.stock_method.value == "no_constraints" %}
+  {% include "optimiser/breeding_plan/empty_formset.html" with text="Assumes all breeder genotypes are available" %}
+{% elif line_invalid %}
+  {% include "optimiser/breeding_plan/empty_formset.html" with text="No breeders found" %}
+{% elif stock_formset %}
   <div class="formset">
     {{ stock_formset.management_form }}
     {% comment %} Display any stock formset errors {% endcomment %}
@@ -25,11 +27,5 @@
     </template>
   </div>
 {% else %}
-  <div class="align-items-center justify-items-center bg-light my-3">
-    {% if line_invalid %}
-      <p class="bg-light text-center py-4 w-100 m-0">No breeders found</p>
-    {% else %}
-      <p class="bg-light text-center py-4 w-100 m-0">Please select a line to initialise stock</p>
-    {% endif %}
-  </div>
+  {% include "optimiser/breeding_plan/empty_formset.html" with text="Please select a line to initialise stock" %}
 {% endif %}

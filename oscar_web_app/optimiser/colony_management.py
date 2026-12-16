@@ -134,7 +134,7 @@ class ColonyManagement(ABC):
         self,
         line_stats: LineStatistics,
         genotype_formset: BaseGenotypeFormset,
-        stock_formset: BaseGenotypeFormset,
+        stock_formset: BaseGenotypeFormset | None = None,
     ) -> tuple[dict[BreedingScheme, int], SurplusSummary]:
         """
         Calculate optimal breeding schemes for the given line.
@@ -145,8 +145,9 @@ class ColonyManagement(ABC):
             Historical stats for the line.
         genotype_formset : GenotypeFormset
             The completed genotype formset for this line.
-        stock_formset: StockFormset
-            The completed stock formset for this line.
+        stock_formset: StockFormset | None
+            The completed stock formset for this line. If None,
+            assumes all stock is available.
 
         Returns
         -------
@@ -163,7 +164,11 @@ class ColonyManagement(ABC):
 
         # Get stock and required number per genotype from formsets
         required_n_per_genotype = genotype_formset.get_n_per_genotype(mutation_names)
-        stock_per_genotype = stock_formset.get_n_per_genotype(mutation_names)
+        stock_per_genotype = (
+            stock_formset.get_n_per_genotype(mutation_names)
+            if stock_formset is not None
+            else stock_formset
+        )
 
         try:
             breeding_schemes, surplus = calculate_optimal_scheme(

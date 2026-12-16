@@ -23,42 +23,57 @@ if TYPE_CHECKING:
     from django.http import HttpResponse
 
 
+def _initialise_stock_formset(mutations, data=None):
+    error_messages = {"too_few_forms": "Please provide at least one genotype"}
+    return {
+        "stock_formset": StockFormSet(
+            data,
+            form_kwargs={"mutation_names": mutations},
+            error_messages=error_messages,
+            prefix="stock",
+        )
+    }
+
+
 def _initialise_breeding_plan_forms(line_id: int, data=None):
-
-    optimisation_settings_form = OptimisationSettingsForm(data)
-    stock_settings_form = StockSettingsForm(data)
-
-    # Fetch mutation names to create custom fields in the Genotype forms
     mutations = get_colony().get_line_mutations(line_id)
 
     error_messages = {"too_few_forms": "Please provide at least one genotype"}
-    genotype_formset = GenotypeFormSet(
-        data,
-        form_kwargs={"mutation_names": mutations},
-        error_messages=error_messages,
-        prefix="required",
-    )
-    stock_formset = StockFormSet(
-        data,
-        form_kwargs={"mutation_names": mutations},
-        error_messages=error_messages,
-        prefix="stock",
-    )
-
-    return {
-        "genotype_formset": genotype_formset,
-        "stock_formset": stock_formset,
-        "optimisation_settings_form": optimisation_settings_form,
+    stock_settings_form = StockSettingsForm(data)
+    form_context = {
         "stock_settings_form": stock_settings_form,
+        "optimisation_settings_form": OptimisationSettingsForm(data),
+        "genotype_formset": GenotypeFormSet(
+            data,
+            form_kwargs={"mutation_names": mutations},
+            error_messages=error_messages,
+            prefix="required",
+        ),
     }
+
+    # Only initialise the stock formset when required (i.e. stock method = manual stock)
+    if (
+        stock_settings_form.is_valid()
+        and stock_settings_form.cleaned_data["stock_method"] == "manual_stock"
+    ):
+        form_context = form_context | _initialise_stock_formset(mutations, data)
+
+    return form_context
 
 
 def breeding_plan(request: HttpRequest) -> HttpResponse:
     """Show the default, empty breeding plan page."""
 
     line_form = LineForm()
+    stock_settings_form = StockSettingsForm()
+
     return render(
-        request, "optimiser/breeding_plan/breeding_plan.html", {"line_form": line_form}
+        request,
+        "optimiser/breeding_plan/breeding_plan.html",
+        {
+            "line_form": line_form,
+            "stock_settings_form": stock_settings_form,
+        },
     )
 
 
@@ -80,11 +95,30 @@ def line_changed(request):
         form_context = _initialise_breeding_plan_forms(line_id)
     except ProcessingError as e:
         messages.error(request, str(e))
-        return render(
-            request, "optimiser/breeding_plan/line_changed.html", {"line_invalid": True}
-        )
+        form_context = {"line_invalid": True}
 
     return render(request, "optimiser/breeding_plan/line_changed.html", form_context)
+
+
+@require_POST
+def stock_method_changed(request):
+    """Update the breeding plan page when the stock method is changed."""
+
+    line_id = request.POST.get("line")
+    stock_method = request.POST.get("stock_method")
+    stock_context = {"stock_settings_form": StockSettingsForm(request.POST)}
+
+    if (line_id == "") or (stock_method == "no_constraints"):
+        return render(request, "optimiser/breeding_plan/stock.html", stock_context)
+
+    try:
+        mutations = get_colony().get_line_mutations(line_id)
+        stock_context = stock_context | _initialise_stock_formset(mutations)
+    except ProcessingError as e:
+        messages.error(request, str(e))
+        stock_context["line_invalid"] = True
+
+    return render(request, "optimiser/breeding_plan/stock.html", stock_context)
 
 
 @require_POST
@@ -97,15 +131,19 @@ def run_optimisation(request: HttpRequest):
     line_id = int(line_form.cleaned_data["line"])
     line_name = dict(line_form.fields["line"].choices)[line_id]  # type: ignore[attr-defined]
 
-    form_context = _initialise_breeding_plan_forms(line_id, request.POST)
-    settings_valid = form_context["settings_form"].is_valid()
-    genotype_formset_valid = form_context["genotype_formset"].is_valid()
-    stock_formset_valid = form_context["stock_formset"].is_valid()
+    try:
+        form_context = _initialise_breeding_plan_forms(line_id, request.POST)
+    except ProcessingError as e:
+        messages.error(request, str(e))
+        return render(request, "optimiser/breeding_plan/optimisation_result.html", {})
 
-    if not (settings_valid and genotype_formset_valid and stock_formset_valid):
-        return render(
-            request, "optimiser/breeding_plan/optimisation_result.html", form_context
-        )
+    for form in form_context.values():
+        if not form.is_valid():
+            return render(
+                request,
+                "optimiser/breeding_plan/optimisation_result.html",
+                form_context,
+            )
 
     # Run optimisation calculations and render the results
     context = _create_optimisation_result_context(request, line_name, form_context)
@@ -198,8 +236,7 @@ def _create_optimisation_result_context(
     line_name : str
         Name of the line
     form_context: dict[str, Any]
-        Dict containing completed 'settings_form', 'genotype_formset' and
-        'stock_formset'
+        Dict containing completed breeding plan forms
     decimal_places: int
         Number of decimal places to round values to.
 
@@ -210,9 +247,9 @@ def _create_optimisation_result_context(
     """
     colony_management = get_colony()
     context = form_context.copy()
-    settings_form = form_context["settings_form"]
+    settings_form = form_context["optimisation_settings_form"]
     genotype_formset = form_context["genotype_formset"]
-    stock_formset = form_context["stock_formset"]
+    stock_formset = form_context.get("stock_formset")
 
     try:
         line_stats = colony_management.get_line_stats(
