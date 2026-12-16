@@ -195,7 +195,8 @@ def _create_optimisation_result_context(
     line_name : str
         Name of the line
     form_context: dict[str, Any]
-        Dict containing completed 'settings_form' and 'genotype_formset'
+        Dict containing completed 'settings_form', 'genotype_formset' and
+        'stock_formset'
     decimal_places: int
         Number of decimal places to round values to.
 
@@ -208,13 +209,14 @@ def _create_optimisation_result_context(
     context = form_context.copy()
     settings_form = form_context["settings_form"]
     genotype_formset = form_context["genotype_formset"]
+    stock_formset = form_context["stock_formset"]
 
     try:
         line_stats = colony_management.get_line_stats(
             line_name, wt_plus_or_minus=settings_form.cleaned_data["wt_plus_or_minus"]
         )
         schemes, surplus = colony_management.optimise_schemes(
-            line_stats, genotype_formset
+            line_stats, genotype_formset, stock_formset
         )
     except ProcessingError as e:
         messages.error(request, str(e))

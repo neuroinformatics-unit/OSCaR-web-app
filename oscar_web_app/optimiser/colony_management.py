@@ -7,8 +7,6 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 from django.conf import settings
-from oscar_colony.breeding_scheme import BreedingScheme
-from oscar_colony.breeding_scheme import Genotype
 from oscar_colony.colony_management.pyrat.api import get_pyrat_data
 from oscar_colony.colony_management.pyrat.api import get_pyrat_line_mutations
 from oscar_colony.colony_management.pyrat.api import get_pyrat_line_name
@@ -21,7 +19,6 @@ from oscar_colony.optimise.breeding_timeline import InfeasibleTimelineError
 from oscar_colony.optimise.breeding_timeline import calculate_breeding_timeline
 from oscar_colony.optimise.optimal_scheme_calculator import SurplusSummary
 from oscar_colony.optimise.optimal_scheme_calculator import calculate_optimal_scheme
-from oscar_colony.optimise.surplus_summary import SexSplit
 
 from tests.pooch_test_data import pooch_data_path
 
@@ -30,9 +27,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from datetime import date
 
-    from django.forms import BaseFormSet
+    from oscar_colony.breeding_scheme import BreedingScheme
 
-    from oscar_web_app.optimiser.forms import GenotypeForm
+    from oscar_web_app.optimiser.forms import BaseGenotypeFormset
     from oscar_web_app.optimiser.forms import OptimisationSettingsForm
 
 
@@ -134,7 +131,10 @@ class ColonyManagement(ABC):
         return calculate_historical_stats_for_line(merged_df, line_name)
 
     def optimise_schemes(
-        self, line_stats: LineStatistics, genotype_formset: BaseFormSet[GenotypeForm]
+        self,
+        line_stats: LineStatistics,
+        genotype_formset: BaseGenotypeFormset,
+        stock_formset: BaseGenotypeFormset,
     ) -> tuple[dict[BreedingScheme, int], SurplusSummary]:
         """
         Calculate optimal breeding schemes for the given line.
@@ -145,6 +145,8 @@ class ColonyManagement(ABC):
             Historical stats for the line.
         genotype_formset : GenotypeFormset
             The completed genotype formset for this line.
+        stock_formset: StockFormset
+            The completed stock formset for this line.
 
         Returns
         -------
@@ -159,32 +161,16 @@ class ColonyManagement(ABC):
         # we must match in required_n_per_genotype
         mutation_names = line_stats.mutations
 
-        # Take genotype form data and re-arrange it into the format
-        # required for calculate_optimal_scheme
-        required_n_per_genotype = {}
-        genotype_form_data = [form.cleaned_data for form in genotype_formset]
-
-        for genotype_data in genotype_form_data:
-            genotype = []
-            for mutation_name in mutation_names:
-                mutation_value = genotype_data[mutation_name]
-                genotype.append(Genotype[mutation_value])
-
-            # Set required count as either a total for any sex OR
-            # a specific number of males and females
-            if genotype_data["count_type"] == "any_sex":
-                required_count = genotype_data["count_any_sex"]
-            else:
-                required_count = SexSplit(
-                    n_males=genotype_data["count_males"],
-                    n_females=genotype_data["count_females"],
-                )
-
-            required_n_per_genotype[tuple(genotype)] = required_count
+        # Get stock and required number per genotype from formsets
+        required_n_per_genotype = genotype_formset.get_n_per_genotype(mutation_names)
+        stock_per_genotype = stock_formset.get_n_per_genotype(mutation_names)
 
         try:
             breeding_schemes, surplus = calculate_optimal_scheme(
-                required_n_per_genotype, line_stats=line_stats, default_litter_size=6
+                required_n_per_genotype,
+                line_stats=line_stats,
+                available_breeding_stock=stock_per_genotype,
+                default_litter_size=6,
             )
         except Exception as exc:
             msg = "Optimisation failed for this line / genotypes combination."

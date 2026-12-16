@@ -11,7 +11,9 @@ from django.forms import formset_factory
 from django.forms.formsets import DELETION_FIELD_NAME
 from django.urls import reverse
 from django.utils import timezone
+from oscar_colony.breeding_scheme import Genotype
 from oscar_colony.colony_management.pyrat.standardise import WildtypeSymbol
+from oscar_colony.optimise.surplus_summary import SexSplit
 
 from .colony_management import get_colony
 
@@ -194,6 +196,19 @@ class BaseGenotypeForm(forms.Form):
     count_males = forms.IntegerField(label="# males", min_value=0, initial=1)
     count_females = forms.IntegerField(label="# females", min_value=0, initial=1)
 
+    def get_genotype(self, mutation_names: list[str]) -> tuple[Genotype, ...]:
+        """Return Genotypes in same order as provided mutations."""
+
+        if set(mutation_names) != set(self.mutation_names):
+            msg = "Provided mutations don't match those used in this form."
+            raise ValueError(msg)
+
+        return tuple(Genotype[self.cleaned_data[name]] for name in mutation_names)
+
+    def get_count(self) -> SexSplit:
+        data = self.cleaned_data
+        return SexSplit(n_males=data["count_males"], n_females=data["count_females"])
+
     def validate_male_female_counts(self, cleaned_data) -> None:
         """Error if count_males AND count_females are 0 for this form."""
 
@@ -286,6 +301,13 @@ class GenotypeForm(BaseGenotypeForm):
 
         self.validate_male_female_counts(cleaned_data)
 
+    def get_count(self) -> int | SexSplit:
+        data = self.cleaned_data
+        if data["count_type"] == "any_sex":
+            return data["count_any_sex"]
+
+        return SexSplit(n_males=data["count_males"], n_females=data["count_females"])
+
     def __init__(self, *args, mutation_names: list[str] | None = None, **kwargs):
 
         super().__init__(*args, mutation_names=mutation_names, **kwargs)
@@ -306,7 +328,7 @@ class GenotypeForm(BaseGenotypeForm):
                     css_class="col-auto mb-3 d-flex align-items-end",
                 ),
                 Column("DELETE", css_class="d-none"),  # Hide django's deletion checkbox
-                css_class="genotype-form bg-light p-1 my-2",
+                css_class="genotype-form bg-light p-1 my-2 mx-0",
             )
         )
 
@@ -338,6 +360,25 @@ class BaseGenotypeFormset(BaseFormSet):
                 msg = "All genotypes must be unique"
                 raise ValidationError(msg)
             genotypes.add(genotype)
+
+    def get_n_per_genotype(
+        self, mutation_names: list[str]
+    ) -> dict[tuple[Genotype, ...], int | SexSplit]:
+        """
+        Get number of animals per genotype specified in the formset.
+
+        Genotypes are returned in the same order as the provided mutation_names.
+        """
+
+        n_per_genotype = {}
+        for form in self.forms:
+            # ignore forms marked for deletion
+            if self.can_delete and form.cleaned_data.get(DELETION_FIELD_NAME, False):
+                continue
+
+            n_per_genotype[form.get_genotype(mutation_names)] = form.get_count()
+
+        return n_per_genotype
 
 
 GenotypeFormSet = formset_factory(
