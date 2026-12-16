@@ -73,7 +73,7 @@ class LineForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["line"].widget.attrs.update(
             {
-                "hx-get": reverse("optimiser:line_changed"),
+                "hx-post": reverse("optimiser:line_changed"),
                 "hx-target": "#genotypes-container",
                 "hx-indicator": "#genotypes-spinner",
                 "hx-disabled-elt": ".btn, .form-select, .form-control",

@@ -5,7 +5,6 @@ from typing import Any
 import pandas as pd
 from django.contrib import messages
 from django.shortcuts import render
-from django.views.decorators.http import require_GET
 from django.views.decorators.http import require_POST
 
 from oscar_web_app.optimiser.colony_management import ProcessingError
@@ -35,13 +34,9 @@ def _initialise_stock_formset(mutations, data=None):
     }
 
 
-def _initialise_breeding_plan_forms(line_id: int, data=None):
-    mutations = get_colony().get_line_mutations(line_id)
-
+def _initialise_genotype_forms(mutations: list[str] | None, data=None):
     error_messages = {"too_few_forms": "Please provide at least one genotype"}
-    stock_settings_form = StockSettingsForm(data)
-    form_context = {
-        "stock_settings_form": stock_settings_form,
+    return {
         "optimisation_settings_form": OptimisationSettingsForm(data),
         "genotype_formset": GenotypeFormSet(
             data,
@@ -50,15 +45,6 @@ def _initialise_breeding_plan_forms(line_id: int, data=None):
             prefix="required",
         ),
     }
-
-    # Only initialise the stock formset when required (i.e. stock method = manual stock)
-    if (
-        stock_settings_form.is_valid()
-        and stock_settings_form.cleaned_data["stock_method"] == "manual_stock"
-    ):
-        form_context = form_context | _initialise_stock_formset(mutations, data)
-
-    return form_context
 
 
 def breeding_plan(request: HttpRequest) -> HttpResponse:
@@ -77,22 +63,26 @@ def breeding_plan(request: HttpRequest) -> HttpResponse:
     )
 
 
-@require_GET
+@require_POST
 def line_changed(request):
     """Update the breeding plan page when the selected line is changed."""
 
-    line_id = request.GET.get("line")
+    line_id = request.POST.get("line")
+    stock_method = request.POST.get("stock_method")
+    form_context = {"stock_settings_form": StockSettingsForm(request.POST)}
 
-    # If the blank option is selected - render formsets with no context.
     if line_id == "":
         return render(
             request,
             "optimiser/breeding_plan/line_changed.html",
-            {},
+            form_context,
         )
 
     try:
-        form_context = _initialise_breeding_plan_forms(line_id)
+        mutations = get_colony().get_line_mutations(line_id)
+        form_context = form_context | _initialise_genotype_forms(mutations)
+        if stock_method == "manual_stock":
+            form_context = form_context | _initialise_stock_formset(mutations)
     except ProcessingError as e:
         messages.error(request, str(e))
         form_context = {"line_invalid": True}
@@ -112,7 +102,7 @@ def stock_method_changed(request):
         return render(request, "optimiser/breeding_plan/stock.html", stock_context)
 
     try:
-        mutations = get_colony().get_line_mutations(line_id)
+        mutations = get_colony().get_line_mutations(int(line_id))
         stock_context = stock_context | _initialise_stock_formset(mutations)
     except ProcessingError as e:
         messages.error(request, str(e))
@@ -125,14 +115,23 @@ def stock_method_changed(request):
 def run_optimisation(request: HttpRequest):
 
     line_form = LineForm(request.POST)
-    if not line_form.is_valid():
+    stock_settings_form = StockSettingsForm(request.POST)
+    if not (line_form.is_valid() and stock_settings_form.is_valid()):
         return render(request, "optimiser/breeding_plan/optimisation_result.html", {})
 
     line_id = int(line_form.cleaned_data["line"])
     line_name = dict(line_form.fields["line"].choices)[line_id]  # type: ignore[attr-defined]
 
     try:
-        form_context = _initialise_breeding_plan_forms(line_id, request.POST)
+        mutations = get_colony().get_line_mutations(line_id)
+        form_context = _initialise_genotype_forms(mutations, request.POST)
+        form_context["stock_settings_form"] = stock_settings_form
+
+        if stock_settings_form.cleaned_data["stock_method"] == "manual_stock":
+            form_context = form_context | _initialise_stock_formset(
+                mutations, request.POST
+            )
+
     except ProcessingError as e:
         messages.error(request, str(e))
         return render(request, "optimiser/breeding_plan/optimisation_result.html", {})
