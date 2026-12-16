@@ -1,5 +1,8 @@
 {% load crispy_forms_tags %}
 
+{% if stock_settings_form %}
+  {% crispy stock_settings_form %}
+{% endif %}
 {% if stock_formset %}
   <div class="formset">
     {{ stock_formset.management_form }}

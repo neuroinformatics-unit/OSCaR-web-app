@@ -16,6 +16,7 @@ from .forms import LineForm
 from .forms import LineStatisticsForm
 from .forms import OptimisationSettingsForm
 from .forms import StockFormSet
+from .forms import StockSettingsForm
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
@@ -24,7 +25,8 @@ if TYPE_CHECKING:
 
 def _initialise_breeding_plan_forms(line_id: int, data=None):
 
-    settings_form = OptimisationSettingsForm(data)
+    optimisation_settings_form = OptimisationSettingsForm(data)
+    stock_settings_form = StockSettingsForm(data)
 
     # Fetch mutation names to create custom fields in the Genotype forms
     mutations = get_colony().get_line_mutations(line_id)
@@ -46,7 +48,8 @@ def _initialise_breeding_plan_forms(line_id: int, data=None):
     return {
         "genotype_formset": genotype_formset,
         "stock_formset": stock_formset,
-        "settings_form": settings_form,
+        "optimisation_settings_form": optimisation_settings_form,
+        "stock_settings_form": stock_settings_form,
     }
 
 

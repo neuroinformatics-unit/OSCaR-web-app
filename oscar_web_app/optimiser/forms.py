@@ -190,6 +190,30 @@ class OptimisationSettingsForm(forms.Form):
         )
 
 
+class StockSettingsForm(forms.Form):
+    """Form with overall stock settings."""
+
+    stock_method = forms.ChoiceField(
+        label="Method",
+        choices=[
+            ("no_constraints", "No stock constraints (optimal planning)"),
+            ("manual_stock", "Enter stock manually"),
+        ],
+        required=True,
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.helper = FormHelper()
+
+        # Disable tags / csrf, as this will be placed inside an existing <form>
+        self.helper.form_tag = False
+        self.helper.disable_csrf = True
+
+        self.helper.layout = Layout("stock_method")
+
+
 class BaseGenotypeForm(forms.Form):
     """Base genotype form - sets up shared fields and methods."""
 
