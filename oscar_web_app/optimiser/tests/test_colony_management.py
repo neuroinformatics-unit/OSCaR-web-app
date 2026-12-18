@@ -1,5 +1,5 @@
+import datetime as dt
 import re
-from datetime import date
 
 import pandas as pd
 import pytest
@@ -12,6 +12,7 @@ from oscar_web_app.optimiser.colony_management import ColonyPyRAT
 from oscar_web_app.optimiser.colony_management import ProcessingError
 from oscar_web_app.optimiser.colony_management import get_colony
 from oscar_web_app.optimiser.forms import GenotypeFormSet
+from oscar_web_app.optimiser.forms import OptimisationSettingsForm
 from tests.helpers import assert_dataclass_equal
 from tests.helpers import create_formset_data
 from tests.pooch_test_data import pooch_data_path
@@ -70,6 +71,53 @@ def test_optimise_invalid_scheme():
     error_msg = "Optimisation failed for this line / genotypes combination"
     with pytest.raises(ProcessingError, match=error_msg):
         get_colony().optimise_schemes(line_stats, formset)
+
+
+@pytest.mark.parametrize(
+    ("settings_form_data", "expected_start_date", "expected_end_date"),
+    [
+        pytest.param(
+            {
+                "wt_plus_or_minus": "",
+                "target_age_days": 12,
+                "target_date": "",
+            },
+            dt.date(2001, 5, 22),
+            dt.date(2001, 6, 23),
+            id="No target date",
+        ),
+        pytest.param(
+            {
+                "wt_plus_or_minus": "",
+                "target_age_days": 12,
+                "target_date": dt.date(2001, 5, 23),
+            },
+            dt.date(2001, 5, 22),
+            dt.date(2001, 6, 23),
+            id="Unachievable target date",
+        ),
+        pytest.param(
+            {
+                "wt_plus_or_minus": "",
+                "target_age_days": 12,
+                "target_date": dt.date(2001, 9, 30),
+            },
+            dt.date(2001, 8, 29),
+            dt.date(2001, 9, 30),
+            id="Achievable target date",
+        ),
+    ],
+)
+@pytest.mark.time_machine(dt.date(2001, 5, 22))
+def test_calculate_timeline(settings_form_data, expected_start_date, expected_end_date):
+
+    settings_form = OptimisationSettingsForm(settings_form_data)
+    assert settings_form.is_valid()
+
+    start_date, end_date = get_colony().calculate_timeline(settings_form)
+
+    assert start_date == expected_start_date
+    assert end_date == expected_end_date
 
 
 @pytest.mark.usefixtures("colony_software_pyrat")
@@ -153,20 +201,20 @@ def test_pyrat_colony_mutations(mocker):
             id="No date limits",
         ),
         pytest.param(
-            date(2022, 8, 15),
+            dt.date(2022, 8, 15),
             None,
             "No animals found for chosen line after 2022-08-15",
             id="Only start date limit",
         ),
         pytest.param(
             None,
-            date(2022, 9, 12),
+            dt.date(2022, 9, 12),
             "No animals found for chosen line before 2022-09-12",
             id="Only end date limit",
         ),
         pytest.param(
-            date(2000, 8, 5),
-            date(2022, 9, 12),
+            dt.date(2000, 8, 5),
+            dt.date(2022, 9, 12),
             "No animals found for chosen line between 2000-08-05 and 2022-09-12",
             id="Start and end date limit",
         ),
