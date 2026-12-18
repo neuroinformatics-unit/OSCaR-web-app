@@ -263,7 +263,7 @@ def _create_optimisation_result_context(
 
     start_date, end_date = colony_management.calculate_timeline(settings_form)
     target_date = settings_form.cleaned_data["target_date"]
-    if (target_date is not None) and (end_date != target_date):
+    if (target_date is not None) and (end_date > target_date):
         messages.warning(
             request,
             (
