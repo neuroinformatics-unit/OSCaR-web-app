@@ -1,6 +1,7 @@
 from crispy_forms.bootstrap import StrictButton
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Column
+from crispy_forms.layout import Div
 from crispy_forms.layout import Layout
 from crispy_forms.layout import Row
 from crispy_forms.layout import Submit
@@ -186,9 +187,9 @@ class OptimisationSettingsForm(forms.Form):
         self.helper.layout = Layout(
             Row(
                 Column("wt_plus_or_minus", css_class="col-xxl-3 col-sm-4 col-6"),
-                Column("target_age_days", css_class="col-xxl-3 col-sm-4 col-6"),
-                Column("target_date", css_class="col-xxl-3 col-sm-4 col-12"),
-                css_class="justify-content-start",
+                Column("target_age_days", css_class="col-xl-3 col-sm-4 col-6"),
+                Column("target_date", css_class="col-xxl-4 col-xl-5 col-sm-4 col-12"),
+                css_class="justify-content-start gx-2",
             )
         )
 
@@ -314,7 +315,7 @@ class StockForm(BaseGenotypeForm):
                     css_class="col-auto mb-3 d-flex align-items-end",
                 ),
                 Column("DELETE", css_class="d-none"),  # Hide django's deletion checkbox
-                css_class="genotype-form bg-light p-1 my-2 mx-0",
+                css_class="genotype-form bg-light p-1 my-2 mx-0 gx-2",
             )
         )
 
@@ -351,22 +352,45 @@ class GenotypeForm(BaseGenotypeForm):
 
         self.helper.layout = Layout(
             Row(
-                *(Column(name) for name in self.mutation_names),
-                Column("count_type", css_class="col-auto"),
-                Column("count_any_sex", css_class="col-md-4 count-any-sex"),
-                Column("count_males", css_class="col-md-2 count-specific-sex"),
-                Column("count_females", css_class="col-md-2 count-specific-sex"),
+                # Mutations are grouped in a column so they wrap together
                 Column(
-                    StrictButton(
-                        "X",
-                        type="button",
-                        css_class="btn btn-secondary remove-form",
+                    Row(
+                        *(
+                            Column(name, css_class="col-auto flex-grow-1")
+                            for name in self.mutation_names
+                        ),
+                        css_class="gx-2",
                     ),
-                    css_class="col-auto mb-3 d-flex align-items-end",
+                    css_class="col-auto flex-grow-1 mw-100",
                 ),
-                Column("DELETE", css_class="d-none"),  # Hide django's deletion checkbox
-                css_class="genotype-form bg-light p-1 my-2 mx-0",
-            )
+                # Other controls are grouped in a column so they wrap together
+                Column(
+                    Row(
+                        Column("count_type", css_class="col-lg-5 col-sm-4 col-12"),
+                        Column(
+                            Div("count_any_sex", css_class="count-any-sex"),
+                            Row(
+                                Column("count_males", css_class="col-6"),
+                                Column("count_females", css_class="col-6"),
+                                css_class="count-specific-sex gx-2",
+                            ),
+                            css_class="col",
+                        ),
+                        Column(
+                            StrictButton(
+                                "X",
+                                type="button",
+                                css_class="btn btn-secondary remove-form",
+                            ),
+                            css_class="col-auto mb-3 d-flex align-items-end",
+                        ),
+                        css_class="gx-2",
+                    ),
+                    css_class="col-xl-7 col-lg-8 col-md-8 col-12 flex-grow-1",
+                ),
+                css_class="genotype-form bg-light p-1 my-2 mx-0 gx-2",
+            ),
+            Div("DELETE", css_class="d-none"),  # Hide django's deletion checkbox
         )
 
 
