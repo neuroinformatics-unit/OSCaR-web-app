@@ -153,7 +153,10 @@ class OptimisationSettingsForm(forms.Form):
     """Form with overall optimisation settings."""
 
     wt_plus_or_minus = _create_wt_selection_field()
-    target_age_days = forms.IntegerField(label="Age (days)", min_value=1, initial=60)
+    # Default to ~2 months and a maximum of ~5 years
+    target_age_days = forms.IntegerField(
+        label="Age (days)", min_value=1, initial=60, max_value=1825
+    )
     target_date = forms.DateField(
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
         required=False,
