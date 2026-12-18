@@ -18,11 +18,19 @@ from .forms import StockFormSet
 from .forms import StockSettingsForm
 
 if TYPE_CHECKING:
+    from django.forms import Form
     from django.http import HttpRequest
     from django.http import HttpResponse
+    from django.http import QueryDict
+
+    from .forms import BaseGenotypeFormset
 
 
-def _initialise_stock_formset(mutations, data=None):
+def _initialise_stock_formset(
+    mutations: list[str], data: QueryDict | None = None
+) -> dict[str, BaseGenotypeFormset]:
+    """Initialise the stock formset, optionally including request.POST data"""
+
     error_messages = {"too_few_forms": "Please provide at least one genotype"}
     return {
         "stock_formset": StockFormSet(
@@ -34,7 +42,14 @@ def _initialise_stock_formset(mutations, data=None):
     }
 
 
-def _initialise_genotype_forms(mutations: list[str] | None, data=None):
+def _initialise_genotype_forms(
+    mutations: list[str], data: QueryDict | None = None
+) -> dict[str, BaseGenotypeFormset | Form]:
+    """
+    Initialise the genotype settings form and formset, optionally including
+    request.POST data.
+    """
+
     error_messages = {"too_few_forms": "Please provide at least one genotype"}
     return {
         "optimisation_settings_form": OptimisationSettingsForm(data),
@@ -64,68 +79,77 @@ def breeding_plan(request: HttpRequest) -> HttpResponse:
 
 
 @require_POST
-def line_changed(request):
+def line_changed(request: HttpRequest) -> HttpResponse:
     """Update the breeding plan page when the selected line is changed."""
 
     line_id = request.POST.get("line")
     stock_method = request.POST.get("stock_method")
-    form_context = {"stock_settings_form": StockSettingsForm(request.POST)}
+    stock_settings_context = {"stock_settings_form": StockSettingsForm(request.POST)}
 
     if line_id == "":
         return render(
             request,
             "optimiser/breeding_plan/line_changed.html",
-            form_context,
+            stock_settings_context,
         )
 
     try:
         mutations = get_colony().get_line_mutations(line_id)
-        form_context = form_context | _initialise_genotype_forms(mutations)
+        form_context = stock_settings_context | _initialise_genotype_forms(mutations)
         if stock_method == "manual_stock":
             form_context = form_context | _initialise_stock_formset(mutations)
     except ProcessingError as e:
         messages.error(request, str(e))
-        form_context = {"line_invalid": True}
+        form_context = stock_settings_context | {"line_invalid": True}
 
     return render(request, "optimiser/breeding_plan/line_changed.html", form_context)
 
 
 @require_POST
-def stock_method_changed(request):
+def stock_method_changed(request: HttpRequest) -> HttpResponse:
     """Update the breeding plan page when the stock method is changed."""
 
     line_id = request.POST.get("line")
     stock_method = request.POST.get("stock_method")
-    stock_context = {"stock_settings_form": StockSettingsForm(request.POST)}
+    stock_settings_context = {"stock_settings_form": StockSettingsForm(request.POST)}
 
     if (line_id == "") or (stock_method == "no_constraints"):
-        return render(request, "optimiser/breeding_plan/stock.html", stock_context)
+        return render(
+            request, "optimiser/breeding_plan/stock.html", stock_settings_context
+        )
 
     try:
         mutations = get_colony().get_line_mutations(int(line_id))
-        stock_context = stock_context | _initialise_stock_formset(mutations)
+        form_context = stock_settings_context | _initialise_stock_formset(mutations)
     except ProcessingError as e:
         messages.error(request, str(e))
-        stock_context["line_invalid"] = True
+        form_context = stock_settings_context | {"line_invalid": True}
 
-    return render(request, "optimiser/breeding_plan/stock.html", stock_context)
+    return render(request, "optimiser/breeding_plan/stock.html", form_context)
 
 
 @require_POST
-def run_optimisation(request: HttpRequest):
+def run_optimisation(request: HttpRequest) -> HttpResponse:
+    """Run the optimisation calculation on form submission."""
 
     line_form = LineForm(request.POST)
     stock_settings_form = StockSettingsForm(request.POST)
+    stock_settings_context = {"stock_settings_form": stock_settings_form}
     if not (line_form.is_valid() and stock_settings_form.is_valid()):
-        return render(request, "optimiser/breeding_plan/optimisation_result.html", {})
+        return render(
+            request,
+            "optimiser/breeding_plan/optimisation_result.html",
+            stock_settings_context,
+        )
 
     line_id = int(line_form.cleaned_data["line"])
     line_name = dict(line_form.fields["line"].choices)[line_id]  # type: ignore[attr-defined]
 
     try:
         mutations = get_colony().get_line_mutations(line_id)
-        form_context = _initialise_genotype_forms(mutations, request.POST)
-        form_context["stock_settings_form"] = stock_settings_form
+        form_context = stock_settings_context | _initialise_genotype_forms(
+            mutations, request.POST
+        )
 
         if stock_settings_form.cleaned_data["stock_method"] == "manual_stock":
             form_context = form_context | _initialise_stock_formset(
@@ -134,7 +158,11 @@ def run_optimisation(request: HttpRequest):
 
     except ProcessingError as e:
         messages.error(request, str(e))
-        return render(request, "optimiser/breeding_plan/optimisation_result.html", {})
+        return render(
+            request,
+            "optimiser/breeding_plan/optimisation_result.html",
+            stock_settings_context,
+        )
 
     for form in form_context.values():
         if not form.is_valid():
