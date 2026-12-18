@@ -177,7 +177,7 @@ class OptimisationSettingsForm(forms.Form):
                 Column("wt_plus_or_minus", css_class="col-xxl-3 col-sm-4 col-6"),
                 Column("target_age_days", css_class="col-xxl-3 col-sm-4 col-6"),
                 Column("target_date", css_class="col-xxl-3 col-sm-4 col-12"),
-                css_class="justify-content-center",
+                css_class="justify-content-start",
             )
         )
 
