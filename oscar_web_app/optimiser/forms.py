@@ -303,20 +303,37 @@ class StockForm(BaseGenotypeForm):
         super().__init__(*args, mutation_names=mutation_names, **kwargs)
         self.helper.layout = Layout(
             Row(
-                *(Column(name) for name in self.mutation_names),
-                Column("count_males", css_class="col-lg-3 col-md-2"),
-                Column("count_females", css_class="col-lg-3 col-md-2"),
+                # Mutations are grouped in a column so they wrap together
                 Column(
-                    StrictButton(
-                        "X",
-                        type="button",
-                        css_class="btn btn-secondary remove-form",
+                    Row(
+                        *(
+                            Column(name, css_class="col-auto flex-grow-1")
+                            for name in self.mutation_names
+                        ),
+                        css_class="gx-2",
                     ),
-                    css_class="col-auto mb-3 d-flex align-items-end",
+                    css_class="col-auto flex-grow-1 mw-100",
                 ),
-                Column("DELETE", css_class="d-none"),  # Hide django's deletion checkbox
+                # Other controls are grouped in a column so they wrap together
+                Column(
+                    Row(
+                        Column("count_males", css_class="col"),
+                        Column("count_females", css_class="col"),
+                        Column(
+                            StrictButton(
+                                "X",
+                                type="button",
+                                css_class="btn btn-secondary remove-form",
+                            ),
+                            css_class="col-auto mb-3 d-flex align-items-end",
+                        ),
+                        css_class="gx-2",
+                    ),
+                    css_class="col-lg-6 col-md-2 col-sm-3 col-12 flex-grow-1",
+                ),
                 css_class="genotype-form bg-light p-1 my-2 mx-0 gx-2",
-            )
+            ),
+            Div("DELETE", css_class="d-none"),  # Hide django's deletion checkbox
         )
 
 
