@@ -75,7 +75,7 @@ class LineForm(forms.Form):
             {
                 "hx-post": reverse("optimiser:line_changed"),
                 "hx-target": "#genotypes-container",
-                "hx-indicator": "#genotypes-spinner",
+                "hx-indicator": "#genotypes-spinner, #stock-spinner",
                 "hx-disabled-elt": ".btn, .form-select, .form-control",
             }
         )
@@ -213,7 +213,7 @@ class StockSettingsForm(forms.Form):
             {
                 "hx-post": reverse("optimiser:stock_method_changed"),
                 "hx-target": "#stock-container",
-                "hx-indicator": "#genotypes-spinner",
+                "hx-indicator": "#stock-spinner",
                 "hx-disabled-elt": ".btn, .form-select, .form-control",
             }
         )
@@ -303,8 +303,8 @@ class StockForm(BaseGenotypeForm):
         self.helper.layout = Layout(
             Row(
                 *(Column(name) for name in self.mutation_names),
-                Column("count_males", css_class="col-md-2"),
-                Column("count_females", css_class="col-md-2"),
+                Column("count_males", css_class="col-lg-3 col-md-2"),
+                Column("count_females", css_class="col-lg-3 col-md-2"),
                 Column(
                     StrictButton(
                         "X",

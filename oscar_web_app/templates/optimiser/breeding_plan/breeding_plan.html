@@ -16,34 +16,27 @@
             hx-disabled-elt=".btn, .form-select, .form-control">
         {% csrf_token %}
         <div class="row g-4">
-          <div class="col-lg-4 col-12 border-lg-right">
+          <div class="col-lg-5 col-12 border-lg-right">
             {% crispy line_form %}
             <h2>Available breeders</h2>
-            <div id="stock-container">{% include "optimiser/breeding_plan/stock.html" %}</div>
+            <div class="position-relative panel-with-spinner">
+              <div id="stock-container">{% include "optimiser/breeding_plan/stock.html" %}</div>
+              {% include "optimiser/spinner_overlay.html" with id="stock-spinner" %}
+            </div>
           </div>
           <div class="col position-relative panel-with-spinner d-flex flex-column">
             <h2>Experimental cohort</h2>
             <div id="genotypes-container" class="d-flex flex-column flex-grow-1">
               {% include "optimiser/breeding_plan/required_genotypes.html" %}
             </div>
-            <div id="genotypes-spinner"
-                 class="htmx-indicator position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-white bg-opacity-75 pe-none">
-              <div class="spinner-border text-primary" role="status">
-                <span class="visually-hidden">Loading...</span>
-              </div>
-            </div>
+            {% include "optimiser/spinner_overlay.html" with id="genotypes-spinner" %}
           </div>
         </div>
       </form>
     </div>
     <div class="row position-relative panel-with-spinner">
       <div id="results-container"></div>
-      <div id="results-spinner"
-           class="htmx-indicator position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-white bg-opacity-75 pe-none">
-        <div class="spinner-border text-primary" role="status">
-          <span class="visually-hidden">Loading...</span>
-        </div>
-      </div>
+      {% include "optimiser/spinner_overlay.html" with id="results-spinner" %}
     </div>
   </div>
 {% endblock content %}
