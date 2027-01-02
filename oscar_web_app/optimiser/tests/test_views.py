@@ -52,6 +52,20 @@ def test_access_page_not_logged_in(client, path):
     assertRedirects(response, f"{reverse('account_login')}?next={path}")
 
 
+def test_rules_page_lexicon(logged_in_client):
+    """Test that the rules page includes the weaning lexicon terms."""
+
+    response = logged_in_client.get(reverse("optimiser:rules"))
+
+    assert response.status_code == HTTPStatus.OK
+    assertTemplateUsed(response=response, template_name="optimiser/rules.html")
+
+    content = response.content.decode()
+    assert "Litter size at weaning" in content
+    assert "pre-weaning mortality" in content
+    assert "Sex ratio / proportion male at weaning" in content
+
+
 def test_select_line_get(logged_in_client):
     """Test the select line form is shown on GET"""
 
@@ -703,6 +717,10 @@ def test_line_stats_post(logged_in_client, form_data):
     assert context["stats_matings_n"] == line_stats.total_n_successful_matings
     assert context["stats_litter_size"] == round(line_stats.average_litter_size, 2)
     assert context["stats_proportion_male"] == round(line_stats.proportion_male, 2)
+
+    content = response.content.decode()
+    assert "Average litter size at weaning:" in content
+    assert "Proportion male offspring at weaning:" in content
 
     pd.testing.assert_frame_equal(
         convert_html_to_df(context["stats_genotype_table"]),

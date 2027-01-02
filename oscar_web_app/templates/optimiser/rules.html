@@ -1,7 +1,23 @@
 {% extends "base.html" %}
 
-{% block title %}Rules{% endblock title %}
-{% block header-title %}Rules{% endblock header-title %}
+{% block title %}Rules and lexicon{% endblock title %}
+{% block header-title %}Rules Hierarchy{% endblock header-title %}
 {% block content %}
-  <h1 class="mt-5 mx-5">Rules placeholder</h1>
+  <div class="container my-5">
+    <h1>Rules hierarchy and lexicon</h1>
+    <section class="mt-4" aria-labelledby="lexicon-heading">
+      <h2 id="lexicon-heading">Lexicon</h2>
+      <dl class="row">
+        <dt class="col-sm-4">Litter size at weaning</dt>
+        <dd class="col-sm-8">
+          The average number of offspring per successful mating that survive to weaning.
+          This is calculated from weaned offspring records, so it accounts for pre-weaning mortality.
+        </dd>
+        <dt class="col-sm-4">Sex ratio / proportion male at weaning</dt>
+        <dd class="col-sm-8">
+          The proportion of sexed offspring at weaning that are male.
+        </dd>
+      </dl>
+    </section>
+  </div>
 {% endblock content %}
